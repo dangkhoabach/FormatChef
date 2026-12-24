@@ -1,0 +1,155 @@
+# FormatChef
+
+![Five files being converted: the bar of each new file fills below that of its original, and 376.9 MB become 134.2 MB (sped up)](docs/screenshots/convert-queue.webp)
+
+Turns video, sound and pictures into files that work where you need them. A native macOS app
+(Swift, SwiftUI) with a queue, presets named after what they are for, and ffmpeg inside: nothing
+else to install, and nothing leaves your Mac.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/working-dark.webp"><img src="docs/screenshots/working-light.webp" alt="The queue at work: the time left, the size before and after for all files and for each, and the settings of the chosen file on the right"></picture>
+
+## What it does
+
+- **Reads almost anything.** MP4, MOV, MKV, WebM, AVI, WMV, FLV, MPEG, camera and phone video,
+  music in every common format, and pictures macOS can open. Drop files or whole folders on the
+  window or the Dock icon, or use Open With in Finder.
+- **Shows what you gain.** Each file has two bars: the original above, the new file below, on the
+  same scale. For video and most sound the size is estimated before you start, and the lower bar fills
+  as the file is written.
+- **Presets by purpose.** Plays everywhere, smaller, smallest, for older devices, for editing, for
+  the web, under 10, 25, 50 or 100 MB, or only another container. Keep your own settings as
+  presets and share them as a file.
+- **Under a size, for real.** Say how many megabytes and the new file is never larger. When the
+  picture has to get smaller for that, FormatChef picks the size by trying a few seconds first.
+- **Encodes only when it has to.** A file that already is what you asked for is only repacked, in
+  seconds and without losing anything.
+- **Cuts.** Pick the part to keep on a strip of the film: to the frame, or fast without encoding,
+  where it shows the key frame the cut will really start at.
+- **Sound.** To MP3, M4A (AAC or ALAC), Opus, FLAC, WAV and AIFF. In a video, keep every track,
+  one of them, none, or put another file's sound in.
+- **Subtitles.** Add SRT, ASS or VTT as a track, or draw it onto the picture. Old encodings of
+  Vietnamese are recognised.
+- **Moving and still pictures.** Parts of a video as GIF or animated WebP. Pictures in batches to
+  JPEG, PNG, HEIC, AVIF, WebP and TIFF, resized, with or without the camera and place in them.
+- **HDR.** Kept where the codec can hold it, turned into ordinary colour where it can't.
+- **A queue you can leave alone.** Pause, go on, cancel, try again, change the order. The Mac stays
+  awake while it works, and the menu bar shows how long it still takes.
+
+Originals are never changed, moved or deleted, and a file that is already there is never replaced:
+the new one gets a number. A damaged original is converted as far as it can be read, and the list
+says where it breaks off. Every conversion can show the exact ffmpeg command and its log.
+
+It runs in English and Vietnamese, light and dark.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/presets-dark.webp"><img src="docs/screenshots/presets-light.webp" alt="The built-in presets for video, each named after what the file is for"></picture>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cut-dark.webp"><img src="docs/screenshots/cut-light.webp" alt="The cut sheet: a strip of the film with the part to keep, its start and end, and the picture it starts at"></picture>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menubar-dark.webp"><img src="docs/screenshots/menubar-light.webp" width="360" alt="The menu bar panel: the time left, the size before and after, and what runs and waits"></picture>
+
+## Requirements
+
+macOS 14 Sonoma or later, Apple silicon or Intel.
+
+- Developed and tested on an Apple silicon Mac with macOS 27.3. Older versions of macOS have not
+  been tried.
+- **The Intel build has not been tried on a real Intel Mac**, only under Rosetta. H.264 and HEVC are
+  set by bit rate there, because Apple's encoder takes a quality only on Apple silicon.
+
+No permission is needed. Notifications are asked for if you turn them on.
+
+## Install
+
+Download the latest version from
+[apps.dangkhoabach.vn/formatchef](https://apps.dangkhoabach.vn/formatchef) or from
+[Releases](https://github.com/dangkhoabach/FormatChef/releases), and drag FormatChef to
+Applications.
+
+- The app is signed with an Apple Development certificate, not a Developer ID, and is not
+  notarized, so macOS blocks the first launch. Open it once from
+  **System Settings → Privacy & Security → Open Anyway**.
+- Updates arrive through **Check for Updates…**, signed with the release key.
+
+## Privacy
+
+- Everything is converted on your Mac. No account, no telemetry, no analytics.
+- The only connection is the update check (Sparkle) to `updates.dangkhoabach.vn`, which can be
+  turned off. The bundled ffmpeg is built without network support.
+
+## Limitations
+
+- H.264 and HEVC are encoded by the Mac's own encoder, which is fast; at the same look its files
+  are somewhat larger than those of x264. For the smallest file there is AV1, which takes longer.
+- One video is converted at a time: two at once take as long as one after the other.
+- No video is downloaded, no copy protection is removed, and DVDs and Blu-rays are not read.
+- Dolby Vision and HDR10+ data are not carried over; the HDR10 or HLG picture is.
+- The queue is not kept when the app quits.
+
+## How it works
+
+- **`FormatChefCore`** (Swift package, no AppKit): reads what a file is, plans the ffmpeg command
+  from it and the settings, runs it, watches its progress, finds the picture size for a target,
+  places the new file, and keeps the queue. It is tested headless, whole conversions included.
+- **`FormatChefApp`** (SwiftUI and AppKit): the window, the menu bar panel, settings and updates.
+- **ffmpeg and ffprobe** are separate programs inside the app, built from pinned sources by
+  [`scripts/build-ffmpeg.sh`](scripts/build-ffmpeg.sh) without GPL or nonfree parts. Still pictures
+  go through macOS's ImageIO, and libwebp for WebP.
+
+## Build from source
+
+Requirements: Xcode 26 or later.
+
+```zsh
+./scripts/build-ffmpeg.sh                  # about ten minutes, once
+cp Local.xcconfig.example Local.xcconfig   # then pick a signing identity in it
+open FormatChef.xcodeproj
+```
+
+Tests:
+
+```zsh
+cd FormatChefCore && swift test
+xcodebuild test -project FormatChef.xcodeproj -scheme FormatChefApp -destination 'platform=macOS'
+```
+
+The tests draw their own clips, and work in temporary folders of their own. Without the built
+ffmpeg, the ones that need it are skipped.
+
+`./scripts/render-pages.sh <folder>` draws every page and the menu bar panel to PNG files, in
+English and light and in Vietnamese and dark, with sample clips it makes for the purpose.
+
+The app icon is `FormatChefApp/Resources/AppIcon.icon`, an Icon Composer document with a default,
+a dark and a tinted look; Xcode also makes the icon for macOS 14 and 15 from it.
+`swift scripts/generate-app-icon.swift` draws the same picture as PNG files, for use outside the
+app.
+
+Releases are built, verified and packaged locally: see [docs/release.md](docs/release.md).
+
+## Forking
+
+Change these before you ship your own build, so it doesn't share data or updates with the
+official app:
+
+- `PRODUCT_BUNDLE_IDENTIFIER` in the Xcode project.
+- `SUFeedURL` and `SUPublicEDKey` in `FormatChefApp/Info.plist`, with your own Sparkle key.
+
+## Security
+
+Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Issues are welcome. This is a personal project, so pull requests are read but may not be
+merged.
+
+## Credits
+
+The films in the pictures are [Sintel](https://durian.blender.org),
+[Big Buck Bunny](https://peach.blender.org) and [Tears of Steel](https://mango.blender.org),
+© Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+## License
+
+[MIT](LICENSE) for the source code. FFmpeg and the libraries in it have licences of their own,
+the LGPL among them: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The FormatChef name and
+app icon are not covered by the license; use your own for a fork.

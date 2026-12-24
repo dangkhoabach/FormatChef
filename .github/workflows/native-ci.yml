@@ -1,0 +1,65 @@
+name: Native (Swift) CI
+
+# Build + test only. Releases are signed on the maintainer's Mac (no Apple
+# Developer Program), so nothing here needs a secret.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "FormatChefApp/**"
+      - "FormatChefAppTests/**"
+      - "FormatChefCore/**"
+      - "FormatChef.xcodeproj/**"
+      - "scripts/build-ffmpeg.sh"
+      - "scripts/media-pins.sh"
+      - ".github/workflows/native-ci.yml"
+  pull_request:
+    paths:
+      - "FormatChefApp/**"
+      - "FormatChefAppTests/**"
+      - "FormatChefCore/**"
+      - "FormatChef.xcodeproj/**"
+      - "scripts/build-ffmpeg.sh"
+      - "scripts/media-pins.sh"
+      - ".github/workflows/native-ci.yml"
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest available Xcode
+        run: |
+          LATEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          echo "Using $LATEST"
+          sudo xcode-select -s "$LATEST"
+          xcodebuild -version
+
+      # Built from pinned sources and kept out of git. It takes a while,
+      # so the result is cached by the hash of what decides it.
+      - name: Cache ffmpeg
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: vendor/binaries
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('scripts/media-pins.sh', 'scripts/build-ffmpeg.sh') }}
+
+      - name: Build ffmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: scripts/build-ffmpeg.sh
+
+      - name: Test FormatChefCore (headless package)
+        working-directory: FormatChefCore
+        run: swift test
+
+      # Local.xcconfig is gitignored (per-machine signing identity); the
+      # example is ad-hoc, which is all a compile check needs.
+      - name: Create Local.xcconfig
+        run: cp Local.xcconfig.example Local.xcconfig
+
+      - name: Build FormatChefApp
+        run: |
+          xcodebuild -project FormatChef.xcodeproj -scheme FormatChefApp -configuration Debug build \
+            CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO

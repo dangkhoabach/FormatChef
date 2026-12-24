@@ -1,0 +1,5 @@
+// Copy to Local.xcconfig (gitignored). One of:
+//   CODE_SIGN_IDENTITY = -                          // ad-hoc: enough to build and run on this Mac
+//   CODE_SIGN_IDENTITY = Apple Development: Your Name (CERTID)
+//   DEVELOPMENT_TEAM = TEAMID                       // a free Personal Team is enough
+CODE_SIGN_IDENTITY = -

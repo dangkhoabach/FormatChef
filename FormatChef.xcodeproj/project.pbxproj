@@ -1,0 +1,422 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		8F2140FAF7CF55A07D76737A /* FormatChefCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5F15FE538683137375C70C19 /* FormatChefCore */; };
+		B063CB0B1C91E070819A3680 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = FFCBBFDAB609D3975138F546 /* Sparkle */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		81253CD202FB3F783CB6DF82 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 14B4F6E69CD15B1EC449C2AD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 08A19982298D18DB1AFE1FC2;
+			remoteInfo = FormatChefApp;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		407B4CB55DBE6B10BD026EF3 /* FormatChefAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FormatChefAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F997640D6DF7F459C8B97BAB /* FormatChef.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FormatChef.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CEC547D001F846BAC662EC33 /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		B956DF4ECA754DE78B4348A9 /* Exceptions for "FormatChefApp" folder in "FormatChefApp" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 08A19982298D18DB1AFE1FC2 /* FormatChefApp */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		B83443787201C7E73A6E42FE /* FormatChefApp */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				B956DF4ECA754DE78B4348A9 /* Exceptions for "FormatChefApp" folder in "FormatChefApp" target */,
+			);
+			path = FormatChefApp;
+			sourceTree = "<group>";
+		};
+		79BD88C478604E8BB67EF84A /* FormatChefAppTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FormatChefAppTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5D9FA98DECB3C08E0335E96A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		068C072F28DD4E4E00D718FA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8F2140FAF7CF55A07D76737A /* FormatChefCore in Frameworks */,
+				B063CB0B1C91E070819A3680 /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		962BAB226E78B644D6DC0BB4 = {
+			isa = PBXGroup;
+			children = (
+				CEC547D001F846BAC662EC33 /* Local.xcconfig */,
+				B83443787201C7E73A6E42FE /* FormatChefApp */,
+				79BD88C478604E8BB67EF84A /* FormatChefAppTests */,
+				F6EA0BF6A256D4E6E25BFC05 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F6EA0BF6A256D4E6E25BFC05 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F997640D6DF7F459C8B97BAB /* FormatChef.app */,
+				407B4CB55DBE6B10BD026EF3 /* FormatChefAppTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		83450EF6A61F136EDBE6E1CD /* FormatChefAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 72B97EA108D45D228957CEA0 /* Build configuration list for PBXNativeTarget "FormatChefAppTests" */;
+			buildPhases = (
+				C1E28009F5AA02036C66555E /* Sources */,
+				5D9FA98DECB3C08E0335E96A /* Frameworks */,
+				1E8259B9CE4FBA7A4190C1D3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				169F4CA00FD3203EAB41DE3F /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				79BD88C478604E8BB67EF84A /* FormatChefAppTests */,
+			);
+			name = FormatChefAppTests;
+			packageProductDependencies = (
+			);
+			productName = FormatChefAppTests;
+			productReference = 407B4CB55DBE6B10BD026EF3 /* FormatChefAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		08A19982298D18DB1AFE1FC2 /* FormatChefApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 004796B1F832921B5E3C0AFC /* Build configuration list for PBXNativeTarget "FormatChefApp" */;
+			buildPhases = (
+				F23A2D70A3AC310CDA296E8A /* Sources */,
+				068C072F28DD4E4E00D718FA /* Frameworks */,
+				77228153ADEB3AE36C239E28 /* Resources */,
+				BB4D208A7471D9172DB16271 /* Bundle ffmpeg and ffprobe */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B83443787201C7E73A6E42FE /* FormatChefApp */,
+			);
+			name = FormatChefApp;
+			packageProductDependencies = (
+				5F15FE538683137375C70C19 /* FormatChefCore */,
+				FFCBBFDAB609D3975138F546 /* Sparkle */,
+			);
+			productName = FormatChefApp;
+			productReference = F997640D6DF7F459C8B97BAB /* FormatChef.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		14B4F6E69CD15B1EC449C2AD /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = D2136068E630A1F86F9A6E83 /* Build configuration list for PBXProject "FormatChef" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+				vi,
+			);
+			mainGroup = 962BAB226E78B644D6DC0BB4;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A13BEB748634EE5229D8CFA5 /* XCRemoteSwiftPackageReference "Sparkle" */,
+				C71A2B5FC7B2B5F3D145E90C /* XCLocalSwiftPackageReference "FormatChefCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = F6EA0BF6A256D4E6E25BFC05 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				08A19982298D18DB1AFE1FC2 /* FormatChefApp */,
+				83450EF6A61F136EDBE6E1CD /* FormatChefAppTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1E8259B9CE4FBA7A4190C1D3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		77228153ADEB3AE36C239E28 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		BB4D208A7471D9172DB16271 /* Bundle ffmpeg and ffprobe */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/vendor/binaries/ffmpeg",
+				"$(SRCROOT)/vendor/binaries/ffprobe",
+				"$(SRCROOT)/THIRD-PARTY-NOTICES.md",
+			);
+			name = "Bundle ffmpeg and ffprobe";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/bin/ffmpeg",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/bin/ffprobe",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/THIRD-PARTY-NOTICES.md",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "set -euo pipefail\n# Built by scripts/build-ffmpeg.sh. Signed here: Xcode signs the app and its frameworks, not programs among the resources.\nfor tool in ffmpeg ffprobe; do\n  source=\"$SRCROOT/vendor/binaries/$tool\"\n  target=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin/$tool\"\n  if [ ! -f \"$source\" ]; then\n    echo \"error: $source is missing. Run scripts/build-ffmpeg.sh first.\"\n    exit 1\n  fi\n  mkdir -p \"$(dirname \"$target\")\"\n  cp -f \"$source\" \"$target\"\n  chmod 755 \"$target\"\n  codesign --force --options runtime --timestamp=none --sign \"${EXPANDED_CODE_SIGN_IDENTITY:--}\" \"$target\"\ndone\ncp -f \"$SRCROOT/THIRD-PARTY-NOTICES.md\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C1E28009F5AA02036C66555E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F23A2D70A3AC310CDA296E8A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		169F4CA00FD3203EAB41DE3F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 08A19982298D18DB1AFE1FC2 /* FormatChefApp */;
+			targetProxy = 81253CD202FB3F783CB6DF82 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		58155BA27A79FC239E7F9ECC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dangkhoabach.formatchef.tests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FormatChef.app/Contents/MacOS/FormatChef";
+			};
+			name = Release;
+		};
+		5ACD49E3494ACE8C89389A54 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CEC547D001F846BAC662EC33 /* Local.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		3B637BE485B710A659FC6B72 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CEC547D001F846BAC662EC33 /* Local.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		F447084426B3BC02D8041439 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dangkhoabach.formatchef.tests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FormatChef.app/Contents/MacOS/FormatChef";
+			};
+			name = Debug;
+		};
+		2602E3D791B0EB0C86FB893A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = FormatChefApp/FormatChefApp.entitlements;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = FormatChefApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.dangkhoabach.formatchef;
+				PRODUCT_NAME = FormatChef;
+			};
+			name = Release;
+		};
+		4C430CBFD7981BE12C6A5365 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = FormatChefApp/FormatChefApp.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = FormatChefApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.dangkhoabach.formatchef.debug;
+				PRODUCT_NAME = FormatChef;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		D2136068E630A1F86F9A6E83 /* Build configuration list for PBXProject "FormatChef" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5ACD49E3494ACE8C89389A54 /* Debug */,
+				3B637BE485B710A659FC6B72 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		004796B1F832921B5E3C0AFC /* Build configuration list for PBXNativeTarget "FormatChefApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4C430CBFD7981BE12C6A5365 /* Debug */,
+				2602E3D791B0EB0C86FB893A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		72B97EA108D45D228957CEA0 /* Build configuration list for PBXNativeTarget "FormatChefAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F447084426B3BC02D8041439 /* Debug */,
+				58155BA27A79FC239E7F9ECC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		C71A2B5FC7B2B5F3D145E90C /* XCLocalSwiftPackageReference "FormatChefCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = FormatChefCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A13BEB748634EE5229D8CFA5 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5F15FE538683137375C70C19 /* FormatChefCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FormatChefCore;
+		};
+		FFCBBFDAB609D3975138F546 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A13BEB748634EE5229D8CFA5 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 14B4F6E69CD15B1EC449C2AD /* Project object */;
+}

@@ -1,0 +1,2970 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "": {},
+    "%@ can't hold %@ as it is. Choose another format or codec.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ không chứa được %@ khi giữ nguyên. Hãy chọn định dạng hoặc codec khác."
+          }
+        }
+      }
+    },
+    "%@ heavier": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nặng thêm %@"
+          }
+        }
+      }
+    },
+    "%@ left": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "còn %@"
+          }
+        }
+      }
+    },
+    "%@ lighter": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhẹ đi %@"
+          }
+        }
+      }
+    },
+    "%lld files could not be converted": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tệp không đổi được"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file could not be converted"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files could not be converted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files in the list": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tệp trong danh sách"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file in the list"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files in the list"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of %lld done": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld đã xong"
+          }
+        }
+      }
+    },
+    "%lld of %lld files done": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld trong %lld tệp đã xong"
+          }
+        }
+      }
+    },
+    "%lld of %lld files done · %@× playing speed": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld trong %lld tệp đã xong · %@× tốc độ phát"
+          }
+        }
+      }
+    },
+    "A part of FormatChef is missing. Install it again.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FormatChef thiếu một phần. Hãy cài lại app."
+          }
+        }
+      }
+    },
+    "A track to switch on": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phụ đề bật tắt được"
+          }
+        }
+      }
+    },
+    "AIFF": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AIFF"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "AVIF": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AVIF"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "About FormatChef": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giới thiệu FormatChef"
+          }
+        }
+      }
+    },
+    "Add Files…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm tệp…"
+          }
+        }
+      }
+    },
+    "Add files": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm tệp"
+          }
+        }
+      }
+    },
+    "Add files here, or drop them on the window or the Dock icon.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm tệp ở đây, hoặc thả vào cửa sổ hay icon ở Dock."
+          }
+        }
+      }
+    },
+    "Add files or folders": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm tệp hoặc thư mục"
+          }
+        }
+      }
+    },
+    "Added: %lld": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã thêm: %lld"
+          }
+        }
+      }
+    },
+    "All files": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tất cả"
+          }
+        }
+      }
+    },
+    "All files are done": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi tệp đã xong"
+          }
+        }
+      }
+    },
+    "All tracks": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi luồng"
+          }
+        }
+      }
+    },
+    "Animated WebP": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebP động"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Another File…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp khác…"
+          }
+        }
+      }
+    },
+    "Appearance": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giao diện"
+          }
+        }
+      }
+    },
+    "As it is": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ nguyên"
+          }
+        }
+      }
+    },
+    "Asks updates.dangkhoabach.vn once a day for a new version. It is the only connection FormatChef makes.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi ngày hỏi updates.dangkhoabach.vn một lần xem có bản mới không. Đây là kết nối mạng duy nhất của FormatChef."
+          }
+        }
+      }
+    },
+    "At most 1920 pixels, without place and camera.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dài nhất 1920 điểm ảnh, bỏ vị trí và máy ảnh."
+          }
+        }
+      }
+    },
+    "Before: %@.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trước: %@."
+          }
+        }
+      }
+    },
+    "Before: %@. After: %@.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trước: %@. Sau: %@."
+          }
+        }
+      }
+    },
+    "Being converted. Stop it to change something.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chuyển đổi. Dừng lại nếu muốn sửa."
+          }
+        }
+      }
+    },
+    "Best": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cao nhất"
+          }
+        }
+      }
+    },
+    "Better than MP3 at the same size. For Apple devices and most others.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay hơn MP3 ở cùng dung lượng. Cho thiết bị Apple và phần lớn máy khác."
+          }
+        }
+      }
+    },
+    "Bit rate": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bitrate"
+          }
+        }
+      }
+    },
+    "Bottom": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dưới"
+          }
+        }
+      }
+    },
+    "Built in": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có sẵn"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Huỷ"
+          }
+        }
+      }
+    },
+    "Change the container only": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ đổi định dạng vỏ"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Change the settings of a file in the queue, then choose Save as a Preset in the menu above them.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sửa cài đặt của một tệp trong hàng đợi, rồi chọn Lưu thành preset ở menu phía trên."
+          }
+        }
+      }
+    },
+    "Channels": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kênh"
+          }
+        }
+      }
+    },
+    "Check Now": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiểm tra ngay"
+          }
+        }
+      }
+    },
+    "Check for Updates…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiểm tra bản cập nhật…"
+          }
+        }
+      }
+    },
+    "Check for updates automatically": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tự kiểm tra bản cập nhật"
+          }
+        }
+      }
+    },
+    "Choose a File…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn tệp…"
+          }
+        }
+      }
+    },
+    "Choose a Folder…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn thư mục…"
+          }
+        }
+      }
+    },
+    "Choose a file to see its settings": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn một tệp để xem cài đặt"
+          }
+        }
+      }
+    },
+    "Choose a preset for all": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn preset cho tất cả"
+          }
+        }
+      }
+    },
+    "Choose files…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn tệp…"
+          }
+        }
+      }
+    },
+    "Codec": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codec"
+          }
+        }
+      }
+    },
+    "Command and log": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lệnh và nhật ký"
+          }
+        }
+      }
+    },
+    "Convert": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển đổi"
+          }
+        }
+      }
+    },
+    "Convert %lld files": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển đổi %lld tệp"
+          }
+        }
+      }
+    },
+    "Convert Again": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển đổi lại"
+          }
+        }
+      }
+    },
+    "Converted: %lld": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã đổi: %lld"
+          }
+        }
+      }
+    },
+    "Converted: %lld. Failed: %lld": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã đổi: %lld. Bị lỗi: %lld"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao chép"
+          }
+        }
+      }
+    },
+    "Cut": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cắt"
+          }
+        }
+      }
+    },
+    "Dark": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tối"
+          }
+        }
+      }
+    },
+    "Date, place and camera": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngày chụp, vị trí và máy ảnh"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá"
+          }
+        }
+      }
+    },
+    "Delete this preset?": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá preset này?"
+          }
+        }
+      }
+    },
+    "Delete…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá…"
+          }
+        }
+      }
+    },
+    "Different settings": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cài đặt khác nhau"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xong"
+          }
+        }
+      }
+    },
+    "Drop videos, sound or pictures here": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thả video, âm thanh hoặc ảnh vào đây"
+          }
+        }
+      }
+    },
+    "End": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kết thúc"
+          }
+        }
+      }
+    },
+    "Everything in this file is here already": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi preset trong tệp này đã có sẵn"
+          }
+        }
+      }
+    },
+    "Exact": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chính xác"
+          }
+        }
+      }
+    },
+    "Exact starts on the picture you choose, and encodes this part again.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cắt chính xác bắt đầu đúng khung hình bạn chọn và mã hoá lại đoạn này."
+          }
+        }
+      }
+    },
+    "Export all…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xuất tất cả…"
+          }
+        }
+      }
+    },
+    "Export…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xuất…"
+          }
+        }
+      }
+    },
+    "FFmpeg does the work on video and sound. It and the libraries in it have licences of their own.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FFmpeg xử lý video và âm thanh. FFmpeg và các thư viện trong đó có giấy phép riêng."
+          }
+        }
+      }
+    },
+    "FLAC": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FLAC"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Failed": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bị lỗi"
+          }
+        }
+      }
+    },
+    "Fast, without encoding": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhanh, không mã hoá lại"
+          }
+        }
+      }
+    },
+    "Files": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp"
+          }
+        }
+      }
+    },
+    "Finished": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã xong"
+          }
+        }
+      }
+    },
+    "Folder not there: next to the original": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thấy thư mục: để cạnh tệp gốc"
+          }
+        }
+      }
+    },
+    "Folders work too. The originals are never changed.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thả cả thư mục cũng được. Tệp gốc không bao giờ bị thay đổi."
+          }
+        }
+      }
+    },
+    "Font": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phông chữ"
+          }
+        }
+      }
+    },
+    "For a page of your own.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cho trang web của bạn."
+          }
+        }
+      }
+    },
+    "For new pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng cho ảnh mới"
+          }
+        }
+      }
+    },
+    "For new sound": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng cho âm thanh mới"
+          }
+        }
+      }
+    },
+    "For new videos": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng cho video mới"
+          }
+        }
+      }
+    },
+    "For televisions, car screens and phones that refuse other files.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cho TV, màn hình ô tô và điện thoại không mở được tệp khác."
+          }
+        }
+      }
+    },
+    "Format": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Định dạng"
+          }
+        }
+      }
+    },
+    "FormatChef on GitHub": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FormatChef trên GitHub"
+          }
+        }
+      }
+    },
+    "Frame rate": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khung hình/giây"
+          }
+        }
+      }
+    },
+    "GIF": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GIF"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "General": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chung"
+          }
+        }
+      }
+    },
+    "Go on": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy tiếp"
+          }
+        }
+      }
+    },
+    "Good": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vừa"
+          }
+        }
+      }
+    },
+    "HEIC": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HEIC"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "High": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cao"
+          }
+        }
+      }
+    },
+    "How to cut": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiểu cắt"
+          }
+        }
+      }
+    },
+    "Image for the web": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh cho web"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Import…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhập…"
+          }
+        }
+      }
+    },
+    "It doesn't get under %@. Cut it shorter, or leave out the sound.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không xuống dưới %@ được. Hãy cắt ngắn hơn, hoặc bỏ tiếng."
+          }
+        }
+      }
+    },
+    "It is left alone, so nothing in it is lost: %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp được giữ nguyên nên không mất gì: %@"
+          }
+        }
+      }
+    },
+    "JPEG": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Keep HDR": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ HDR"
+          }
+        }
+      }
+    },
+    "Keep converting": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển đổi tiếp"
+          }
+        }
+      }
+    },
+    "Keep photo details": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ thông tin ảnh"
+          }
+        }
+      }
+    },
+    "Keeps every detail, in less room than WAV.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ mọi chi tiết, ít tốn chỗ hơn WAV."
+          }
+        }
+      }
+    },
+    "Keeps every detail, in the Music app too.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ mọi chi tiết, mở được trong app Nhạc."
+          }
+        }
+      }
+    },
+    "Keeps every pixel, and what is see-through. For screenshots and drawings.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ từng điểm ảnh và phần trong suốt. Cho ảnh chụp màn hình và hình vẽ."
+          }
+        }
+      }
+    },
+    "Keeps every pixel. For print and editing.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ từng điểm ảnh. Cho in ấn và chỉnh sửa."
+          }
+        }
+      }
+    },
+    "Kind": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loại"
+          }
+        }
+      }
+    },
+    "Language": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngôn ngữ"
+          }
+        }
+      }
+    },
+    "Large": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lớn"
+          }
+        }
+      }
+    },
+    "Large, and quick to work with in Final Cut Pro and others.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp lớn, dựng mượt trong Final Cut Pro và các app dựng phim khác."
+          }
+        }
+      }
+    },
+    "Launch at Login": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở khi đăng nhập"
+          }
+        }
+      }
+    },
+    "Left": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sang trái"
+          }
+        }
+      }
+    },
+    "Letter size": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cỡ chữ"
+          }
+        }
+      }
+    },
+    "Light": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sáng"
+          }
+        }
+      }
+    },
+    "Loading": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang tải"
+          }
+        }
+      }
+    },
+    "Longest side": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cạnh dài"
+          }
+        }
+      }
+    },
+    "Low": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thấp"
+          }
+        }
+      }
+    },
+    "M4A (AAC)": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "M4A (AAC)"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "M4A (ALAC)": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "M4A (ALAC)"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "MP3": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MP3"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Medium": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vừa"
+          }
+        }
+      }
+    },
+    "Mono": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm"
+          }
+        }
+      }
+    },
+    "More than half a minute makes a very large file. Cut out the part you need.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dài hơn nửa phút sẽ ra tệp rất lớn. Hãy cắt lấy đoạn cần dùng."
+          }
+        }
+      }
+    },
+    "Move to the Bottom": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển xuống cuối"
+          }
+        }
+      }
+    },
+    "Move to the Top": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển lên đầu"
+          }
+        }
+      }
+    },
+    "Moves everywhere, also in mail. For a few seconds.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỗ nào cũng chạy, cả trong thư. Cho đoạn vài giây."
+          }
+        }
+      }
+    },
+    "Moving pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh động"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tên"
+          }
+        }
+      }
+    },
+    "Never larger than this. The picture gets smaller when it has to.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bao giờ lớn hơn mức này. Hình tự nhỏ lại khi cần."
+          }
+        }
+      }
+    },
+    "Never over the limit. The picture gets smaller when it has to.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bao giờ vượt mức. Hình tự nhỏ lại khi cần."
+          }
+        }
+      }
+    },
+    "New files go": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nơi lưu tệp mới"
+          }
+        }
+      }
+    },
+    "Next to the original": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cạnh tệp gốc"
+          }
+        }
+      }
+    },
+    "No presets of your own yet": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn chưa có preset riêng"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có"
+          }
+        }
+      }
+    },
+    "Not said": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không ghi"
+          }
+        }
+      }
+    },
+    "Nothing can be written in “%@”. Choose another folder below.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không ghi được vào “%@”. Hãy chọn thư mục khác ở bên dưới."
+          }
+        }
+      }
+    },
+    "Nothing is being converted": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có tệp nào đang chạy"
+          }
+        }
+      }
+    },
+    "Nothing is finished yet": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có tệp nào xong"
+          }
+        }
+      }
+    },
+    "Nothing left to do": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã xong hết"
+          }
+        }
+      }
+    },
+    "Nothing to convert": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có gì để đổi"
+          }
+        }
+      }
+    },
+    "Nothing went wrong": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có lỗi nào"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Often the smallest. For new browsers.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thường nhỏ nhất. Cho trình duyệt mới."
+          }
+        }
+      }
+    },
+    "Older TVs and devices": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TV và máy cũ"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "One frame back": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lùi một khung hình"
+          }
+        }
+      }
+    },
+    "One frame on": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tới một khung hình"
+          }
+        }
+      }
+    },
+    "Only pictures can become %@. Choose another preset.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ ảnh mới đổi sang %@ được. Hãy chọn preset khác."
+          }
+        }
+      }
+    },
+    "Open System Settings": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở Cài đặt Hệ thống"
+          }
+        }
+      }
+    },
+    "Open the New File": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở tệp mới"
+          }
+        }
+      }
+    },
+    "Opens everywhere. For photos.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỗ nào cũng mở được. Cho ảnh chụp."
+          }
+        }
+      }
+    },
+    "Opus": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opus"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Original": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Như gốc"
+          }
+        }
+      }
+    },
+    "PNG": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PNG"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Part of the picture": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In lên hình"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tạm dừng"
+          }
+        }
+      }
+    },
+    "Paused": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tạm dừng"
+          }
+        }
+      }
+    },
+    "Percent": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phần trăm"
+          }
+        }
+      }
+    },
+    "Phones, computers, browsers. A film that already fits is only repacked.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điện thoại, máy tính, trình duyệt. Phim đã hợp sẵn thì chỉ đổi vỏ."
+          }
+        }
+      }
+    },
+    "Pick by what the file is for. New files get the one with the mark.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn theo việc cần dùng. Tệp mới sẽ dùng preset có dấu."
+          }
+        }
+      }
+    },
+    "Picture": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình"
+          }
+        }
+      }
+    },
+    "Pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh"
+          }
+        }
+      }
+    },
+    "Plays everywhere": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phát được ở mọi máy"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Plays on anything.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máy nào cũng phát được."
+          }
+        }
+      }
+    },
+    "Position": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vị trí"
+          }
+        }
+      }
+    },
+    "Preset": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset"
+          }
+        }
+      }
+    },
+    "Presets": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset"
+          }
+        }
+      }
+    },
+    "Quality": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chất lượng"
+          }
+        }
+      }
+    },
+    "Quality or size": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theo"
+          }
+        }
+      }
+    },
+    "Queue": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hàng đợi"
+          }
+        }
+      }
+    },
+    "Quit": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát"
+          }
+        }
+      }
+    },
+    "Quit FormatChef": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát FormatChef"
+          }
+        }
+      }
+    },
+    "Quit while files are being converted?": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát khi đang chuyển đổi?"
+          }
+        }
+      }
+    },
+    "Reading": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang đọc"
+          }
+        }
+      }
+    },
+    "Ready": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sẵn sàng"
+          }
+        }
+      }
+    },
+    "Released %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phát hành %@"
+          }
+        }
+      }
+    },
+    "Rename": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đổi tên"
+          }
+        }
+      }
+    },
+    "Rename…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đổi tên…"
+          }
+        }
+      }
+    },
+    "Right": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sang phải"
+          }
+        }
+      }
+    },
+    "Sample rate": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tần số mẫu"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu"
+          }
+        }
+      }
+    },
+    "Save as a Preset…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu thành preset…"
+          }
+        }
+      }
+    },
+    "Save as a preset": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu thành preset"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cài đặt"
+          }
+        }
+      }
+    },
+    "Settings of %lld files": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cài đặt của %lld tệp"
+          }
+        }
+      }
+    },
+    "Settings…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cài đặt…"
+          }
+        }
+      }
+    },
+    "Show": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem"
+          }
+        }
+      }
+    },
+    "Show FormatChef": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở FormatChef"
+          }
+        }
+      }
+    },
+    "Show Licences…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem giấy phép…"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện trong Finder"
+          }
+        }
+      }
+    },
+    "Show the New File in Finder": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện tệp mới trong Finder"
+          }
+        }
+      }
+    },
+    "Show the Original in Finder": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện tệp gốc trong Finder"
+          }
+        }
+      }
+    },
+    "Shown as": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cách hiện"
+          }
+        }
+      }
+    },
+    "Size": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kích thước"
+          }
+        }
+      }
+    },
+    "Small": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhỏ"
+          }
+        }
+      }
+    },
+    "Smaller than a GIF and with all colours. For the web and chats.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhỏ hơn GIF và đủ màu. Cho web và trò chuyện."
+          }
+        }
+      }
+    },
+    "Smaller than a JPEG. For Apple devices.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhỏ hơn JPEG. Cho thiết bị Apple."
+          }
+        }
+      }
+    },
+    "Smaller than a JPEG. For the web.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhỏ hơn JPEG. Cho web."
+          }
+        }
+      }
+    },
+    "Smaller, still looks good": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhỏ hơn, giữ chất lượng"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Smallest file": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhỏ nhất"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Sound": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Âm thanh"
+          }
+        }
+      }
+    },
+    "Sound quality": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chất lượng tiếng"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bắt đầu"
+          }
+        }
+      }
+    },
+    "Stays": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ lại"
+          }
+        }
+      }
+    },
+    "Stereo": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stereo"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng"
+          }
+        }
+      }
+    },
+    "Stopped": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dừng"
+          }
+        }
+      }
+    },
+    "Stopped.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dừng."
+          }
+        }
+      }
+    },
+    "Subtitles": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phụ đề"
+          }
+        }
+      }
+    },
+    "System": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hệ thống"
+          }
+        }
+      }
+    },
+    "TIFF": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TIFF"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Take Off the List": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ khỏi danh sách"
+          }
+        }
+      }
+    },
+    "Take finished files off the list": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ các tệp đã xong khỏi danh sách"
+          }
+        }
+      }
+    },
+    "Take off the list": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ khỏi danh sách"
+          }
+        }
+      }
+    },
+    "Takes seconds, and not a pixel changes.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ mất vài giây, không điểm ảnh nào thay đổi."
+          }
+        }
+      }
+    },
+    "Takes the longest. For new devices and for keeping.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lâu nhất. Cho máy mới và để lưu trữ."
+          }
+        }
+      }
+    },
+    "Tell me when everything is done": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Báo khi mọi tệp đã xong"
+          }
+        }
+      }
+    },
+    "The disk filled up before it was finished. Make some room, then try again.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ổ đĩa đầy trước khi xong. Hãy dọn bớt chỗ rồi thử lại."
+          }
+        }
+      }
+    },
+    "The file with your presets can't be read": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được tệp chứa preset của bạn"
+          }
+        }
+      }
+    },
+    "The original is damaged and could only be read up to %@. The new file ends there.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp gốc bị hỏng, chỉ đọc được tới %@. Tệp mới dừng ở đó."
+          }
+        }
+      }
+    },
+    "The original is never changed, moved or deleted. When there is a file of the same name, the new one gets a number.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp gốc không bao giờ bị sửa, chuyển chỗ hay xoá. Nếu đã có tệp trùng tên, tệp mới được thêm số."
+          }
+        }
+      }
+    },
+    "The original is no longer where it was.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp gốc không còn ở chỗ cũ."
+          }
+        }
+      }
+    },
+    "The picture already is what you ask for, so it is kept as it is.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình đã đúng như bạn muốn nên được giữ nguyên."
+          }
+        }
+      }
+    },
+    "The picture at %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khung hình ở %@"
+          }
+        }
+      }
+    },
+    "The same look in less room. For newer devices.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhìn như cũ mà ít tốn chỗ hơn. Cho máy đời mới."
+          }
+        }
+      }
+    },
+    "The smallest at the same sound. For voice and the web.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhỏ nhất ở cùng chất lượng tiếng. Cho giọng nói và web."
+          }
+        }
+      }
+    },
+    "The unfinished ones are thrown away. The originals and the files already done stay.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp đang đổi dở sẽ bị bỏ. Tệp gốc và các tệp đã xong vẫn còn."
+          }
+        }
+      }
+    },
+    "Theme": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chủ đề"
+          }
+        }
+      }
+    },
+    "There are no presets in this file": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp này không có preset nào"
+          }
+        }
+      }
+    },
+    "There is a key frame right here: it will start where you want it.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngay chỗ này có khung hình khoá: đoạn cắt sẽ bắt đầu đúng chỗ bạn muốn."
+          }
+        }
+      }
+    },
+    "There is no moving picture in this file to make %@ from.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp này không có hình động để tạo %@."
+          }
+        }
+      }
+    },
+    "There is no picture in this file.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp này không có hình."
+          }
+        }
+      }
+    },
+    "There is no sound in this file to make %@ from.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp này không có tiếng để tạo %@."
+          }
+        }
+      }
+    },
+    "There is no sound in this file.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp này không có tiếng."
+          }
+        }
+      }
+    },
+    "Third-Party Software": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phần mềm bên thứ ba"
+          }
+        }
+      }
+    },
+    "This already is a JPEG. Encoding it again costs a little quality and can make it larger.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh này đã là JPEG. Mã hoá lại làm giảm chất lượng một chút và có thể nặng hơn."
+          }
+        }
+      }
+    },
+    "This file can't be read. It may be damaged, or not a video, sound or picture.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được tệp này. Có thể tệp bị hỏng, hoặc không phải video, âm thanh hay ảnh."
+          }
+        }
+      }
+    },
+    "This file has no settings": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp này không có cài đặt"
+          }
+        }
+      }
+    },
+    "This file was made by a newer FormatChef. Update this one first.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp này do bản FormatChef mới hơn tạo ra. Hãy cập nhật app trước."
+          }
+        }
+      }
+    },
+    "This is only a list that points at other files. Add those files instead.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đây chỉ là danh sách trỏ tới tệp khác. Hãy thêm chính các tệp đó."
+          }
+        }
+      }
+    },
+    "Top": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trên"
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thử lại"
+          }
+        }
+      }
+    },
+    "Trying sizes": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang thử cỡ hình"
+          }
+        }
+      }
+    },
+    "Turn": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoay"
+          }
+        }
+      }
+    },
+    "Turns video, sound and pictures into files that work where you need them.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đổi video, âm thanh và ảnh sang tệp dùng được ở nơi bạn cần."
+          }
+        }
+      }
+    },
+    "Uncompressed, as Apple's programs write it.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không nén, theo kiểu của các app Apple."
+          }
+        }
+      }
+    },
+    "Uncompressed. For editing sound.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không nén. Để chỉnh sửa âm thanh."
+          }
+        }
+      }
+    },
+    "Under": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dưới"
+          }
+        }
+      }
+    },
+    "Under 10 MB": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dưới 10 MB"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Under 100 MB": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dưới 100 MB"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Under 25 MB": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dưới 25 MB"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Under 50 MB": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dưới 50 MB"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Under a size": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dưới một dung lượng"
+          }
+        }
+      }
+    },
+    "Updates": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cập nhật"
+          }
+        }
+      }
+    },
+    "Upside down": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lật ngược"
+          }
+        }
+      }
+    },
+    "Use for New Pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng cho ảnh mới"
+          }
+        }
+      }
+    },
+    "Use for New Sound": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng cho âm thanh mới"
+          }
+        }
+      }
+    },
+    "Use for New Videos": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng cho video mới"
+          }
+        }
+      }
+    },
+    "Use for new files": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng cho tệp mới"
+          }
+        }
+      }
+    },
+    "Use this part": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lấy đoạn này"
+          }
+        }
+      }
+    },
+    "Version %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phiên bản %@"
+          }
+        }
+      }
+    },
+    "Video": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video"
+          }
+        }
+      }
+    },
+    "Video editing": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Để dựng phim"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Videos": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video"
+          }
+        }
+      }
+    },
+    "WAV": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WAV"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Waiting": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ"
+          }
+        }
+      }
+    },
+    "Waiting for your approval in System Settings › General › Login Items.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ bạn cho phép trong Cài đặt Hệ thống › Cài đặt chung › Mục đăng nhập."
+          }
+        }
+      }
+    },
+    "Web page": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang web"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "WebP": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebP"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "Website": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang web"
+          }
+        }
+      }
+    },
+    "What they become, unless you choose otherwise": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sẽ đổi thành, nếu bạn không chọn khác"
+          }
+        }
+      }
+    },
+    "Where new files go": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nơi lưu tệp mới"
+          }
+        }
+      }
+    },
+    "Whole file": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cả tệp"
+          }
+        }
+      }
+    },
+    "With its window closed FormatChef stays in the menu bar and goes on converting.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đóng cửa sổ thì FormatChef vẫn ở thanh menu và chuyển đổi tiếp."
+          }
+        }
+      }
+    },
+    "Without encoding, a film can only start at a key frame. Looking for the one before your start.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không mã hoá lại thì phim chỉ bắt đầu được ở khung hình khoá. Đang tìm khung khoá trước điểm bạn chọn."
+          }
+        }
+      }
+    },
+    "Without encoding, a film can only start at a key frame. This one will start at %@, %@ s earlier.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không mã hoá lại thì phim chỉ bắt đầu được ở khung hình khoá. Đoạn này sẽ bắt đầu ở %@, sớm hơn %@ giây."
+          }
+        }
+      }
+    },
+    "Working": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chạy"
+          }
+        }
+      }
+    },
+    "Your choices can't be saved: the disk may be full, or the folder of FormatChef's settings can't be written.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không lưu được lựa chọn của bạn: ổ đĩa có thể đã đầy, hoặc không ghi được vào thư mục cài đặt của FormatChef."
+          }
+        }
+      }
+    },
+    "Your own settings": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cài đặt riêng"
+          }
+        }
+      }
+    },
+    "Yours": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Của bạn"
+          }
+        }
+      }
+    },
+    "and %lld more": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "và %lld tệp nữa"
+          }
+        }
+      }
+    },
+    "at most %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tối đa %@"
+          }
+        }
+      }
+    },
+    "ffmpeg gave up: %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ffmpeg dừng lại: %@"
+          }
+        }
+      }
+    },
+    "in %lld of %lld files": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ở %lld trong %lld tệp"
+          }
+        }
+      }
+    },
+    "left": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "còn lại"
+          }
+        }
+      }
+    },
+    "macOS doesn't let FormatChef send notifications.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS không cho FormatChef gửi thông báo."
+          }
+        }
+      }
+    },
+    "nothing encoded": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "không mã hoá"
+          }
+        }
+      }
+    },
+    "quality %lld": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chất lượng %lld"
+          }
+        }
+      }
+    },
+    "waiting": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "đang chờ"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

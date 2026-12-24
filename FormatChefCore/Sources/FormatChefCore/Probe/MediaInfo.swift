@@ -1,0 +1,137 @@
+import Foundation
+
+/// What a file is, for deciding which presets fit it.
+public enum MediaKind: String, Codable, Sendable, CaseIterable {
+    case video, audio, image
+}
+
+/// A width and height in pixels.
+public struct PixelSize: Hashable, Codable, Sendable {
+    public var width: Int
+    public var height: Int
+
+    public init(_ width: Int, _ height: Int) {
+        self.width = width
+        self.height = height
+    }
+
+    /// The side a name like "1080p" counts, so a portrait video of 1080 × 1920 is 1080p too.
+    public var shortSide: Int { min(width, height) }
+    public var longSide: Int { max(width, height) }
+    public var pixels: Int { width * height }
+}
+
+public struct VideoStream: Hashable, Sendable {
+    /// ffmpeg's number of the stream in the file.
+    public var index: Int
+    public var codec: String
+    /// As it is shown: turned upright, with square pixels.
+    public var size: PixelSize
+    public var frameRate: Double
+    public var bitDepth: Int
+    public var pixelFormat: String
+    /// "smpte2084" (PQ) and "arib-std-b67" (HLG) are HDR.
+    public var colorTransfer: String?
+    public var isInterlaced: Bool
+    public var hasSquarePixels: Bool
+    /// The turn stored in the file, which players apply; 0, 90, 180 or 270.
+    public var rotation: Int
+    public var bitRate: Int?
+
+    public init(
+        index: Int = 0, codec: String, size: PixelSize, frameRate: Double = 30, bitDepth: Int = 8, pixelFormat: String = "yuv420p",
+        colorTransfer: String? = nil, isInterlaced: Bool = false, hasSquarePixels: Bool = true, rotation: Int = 0, bitRate: Int? = nil
+    ) {
+        self.index = index
+        self.codec = codec
+        self.size = size
+        self.frameRate = frameRate
+        self.bitDepth = bitDepth
+        self.pixelFormat = pixelFormat
+        self.colorTransfer = colorTransfer
+        self.isInterlaced = isInterlaced
+        self.hasSquarePixels = hasSquarePixels
+        self.rotation = rotation
+        self.bitRate = bitRate
+    }
+
+    public var isHDR: Bool { colorTransfer == "smpte2084" || colorTransfer == "arib-std-b67" }
+}
+
+public struct AudioStream: Hashable, Sendable, Identifiable {
+    public var index: Int
+    public var codec: String
+    public var channels: Int
+    public var sampleRate: Int
+    public var bitDepth: Int
+    public var bitRate: Int?
+    public var language: String?
+    public var title: String?
+
+    public init(
+        index: Int = 1, codec: String, channels: Int = 2, sampleRate: Int = 48_000, bitDepth: Int = 16,
+        bitRate: Int? = nil, language: String? = nil, title: String? = nil
+    ) {
+        self.index = index
+        self.codec = codec
+        self.channels = channels
+        self.sampleRate = sampleRate
+        self.bitDepth = bitDepth
+        self.bitRate = bitRate
+        self.language = language
+        self.title = title
+    }
+
+    public var id: Int { index }
+}
+
+public struct SubtitleStream: Hashable, Sendable {
+    public var index: Int
+    public var codec: String
+    public var language: String?
+
+    public init(index: Int = 2, codec: String, language: String? = nil) {
+        self.index = index
+        self.codec = codec
+        self.language = language
+    }
+
+    /// Text can be written in another container's own form; pictures of text can't.
+    public var isText: Bool { ["subrip", "ass", "ssa", "webvtt", "mov_text", "ttml", "text"].contains(codec) }
+}
+
+/// What FormatChef knows about a file before converting it.
+public struct MediaInfo: Hashable, Sendable {
+    public var kind: MediaKind
+    /// Short name of the container or picture format, as shown: "MKV", "HEIC".
+    public var formatName: String
+    public var fileSize: Int64
+    /// Seconds; nil for pictures and for files that don't say.
+    public var duration: Double?
+    /// Where the file's own clock starts, which is not always 0.
+    public var startTime: Double
+    public var video: VideoStream?
+    /// The stream that holds a song's cover.
+    public var coverIndex: Int?
+    public var audio: [AudioStream]
+    public var subtitles: [SubtitleStream]
+    /// Of a picture.
+    public var imageSize: PixelSize?
+
+    public init(
+        kind: MediaKind, formatName: String = "", fileSize: Int64 = 0, duration: Double? = nil, startTime: Double = 0,
+        video: VideoStream? = nil, coverIndex: Int? = nil, audio: [AudioStream] = [], subtitles: [SubtitleStream] = [],
+        imageSize: PixelSize? = nil
+    ) {
+        self.kind = kind
+        self.formatName = formatName
+        self.fileSize = fileSize
+        self.duration = duration
+        self.startTime = startTime
+        self.video = video
+        self.coverIndex = coverIndex
+        self.audio = audio
+        self.subtitles = subtitles
+        self.imageSize = imageSize
+    }
+}

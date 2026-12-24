@@ -1,0 +1,128 @@
+import AppKit
+import FormatChefCore
+import SwiftUI
+import Testing
+@testable import FormatChef
+
+/// Draws every page, the cut window and the menu bar panel to PNG files, light in English and dark in Vietnamese, from clips
+/// the bundled ffmpeg draws for the purpose. Runs only from `scripts/render-pages.sh`.
+@MainActor
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["FORMATCHEF_RENDER_DIR"] != nil))
+struct RenderTests {
+    private let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["FORMATCHEF_RENDER_DIR"] ?? "/")
+    private let small = NSSize(width: 920, height: 560), large = NSSize(width: 1200, height: 760)
+
+    private func draw(_ name: String, _ view: some View, _ size: NSSize) async throws {
+        for (language, appearance) in [("en", NSAppearance.Name.aqua), ("vi", .darkAqua)] {
+            UserDefaults.standard.set(language, forKey: "languagePreference")
+            let host = NSHostingView(rootView: view.environment(\.locale, Locale(identifier: language)).frame(width: size.width, height: size.height))
+            host.appearance = NSAppearance(named: appearance)
+            host.frame = NSRect(origin: .zero, size: size)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            // Not a nested run loop: the tasks of the views run too.
+            try await Task.sleep(for: .milliseconds(name.hasPrefix("cut") ? 1500 : 600))
+            let picture = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: picture)
+            try #require(picture.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent("\(name)-\(language).png"))
+            window.contentView = nil
+        }
+    }
+
+    private func page(_ section: SidebarSection, _ name: String, _ size: NSSize) async throws {
+        AppNavigationState.shared.sidebarSelection = section
+        try await draw(name, ContentView(), size)
+    }
+
+    private func until(_ condition: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(120)
+        while !condition() {
+            try #require(Date() < end)
+            try await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
+    private func clip(_ file: URL, _ arguments: String) async throws {
+        let exit = try await ToolProcess(AppPaths.tools.ffmpeg, arguments: ["-nostdin", "-v", "error", "-y"] + arguments.split(separator: " ").map(String.init) + [file.path]).run()
+        try #require(exit.succeeded, "\(exit.errorLines)")
+    }
+
+    @Test func renderPages() async throws {
+        let languageBefore = UserDefaults.standard.string(forKey: "languagePreference")
+        defer { UserDefaults.standard.set(languageBefore, forKey: "languagePreference") }
+        let folder = try Folder()
+        let sky = { (colors: String, size: String, rate: Int, seconds: Int) in
+            "-f lavfi -i gradients=s=\(size):r=\(rate):d=\(seconds):\(colors):speed=0.02,noise=alls=3:allf=t -f lavfi -i sine=440:d=\(seconds)"
+        }
+        try await clip(folder.file("Beach trip with everyone, the second day at the sea.mov"), sky("c0=0x8fd3f4:c1=0x2b6f8a:nb_colors=2", "1920x1080", 30, 70) + " -c:v hevc_videotoolbox -b:v 12M -tag:v hvc1 -c:a aac_at")
+        try await clip(folder.file("Wedding, final cut.mkv"), sky("c0=0xf9c9a7:c1=0x7a4a63:nb_colors=2", "1280x720", 25, 40) + " -c:v h264_videotoolbox -b:v 9M -c:a aac_at")
+        try await clip(folder.file("Forest walk.avi"), sky("c0=0xd8e8b8:c1=0x47693b:nb_colors=2", "1280x720", 25, 20) + " -c:v mpeg4 -q:v 4 -c:a pcm_s16le")
+        try await clip(folder.file("Interview.wav"), "-f lavfi -i anoisesrc=d=90:a=0.2 -ac 2 -ar 48000")
+        try await clip(folder.file("Cover.png"), "-f lavfi -i gradients=s=2400x1600:c0=0xf6e7a8:c1=0x414a86:nb_colors=2 -frames:v 1")
+        try folder.write("Notes.docx", "not a film")
+
+        let controller = QueueController.shared, queue = controller.queue
+        try await page(.all, "empty", large)
+        try await page(.own, "own-empty", small)
+        PresetStore.shared.add(name: "Gửi mẹ xem trên TV", settings: Preset.builtIn("older-devices")!.settings)
+        controller.setPreset(PresetStore.shared.add(name: "For the shop window", settings: Preset.builtIn("web")!.settings), for: .video)
+        try await page(.own, "own", small)
+        controller.setPreset(Preset.builtIn("plays-everywhere")!, for: .video)
+        try await page(.builtIn, "presets", large)
+        try await page(.builtIn, "presets-small", small)
+        try await page(.settings, "settings", NSSize(width: 920, height: 1250))
+
+        controller.add([folder.url])
+        controller.add([folder.file("Notes.docx")])
+        try await until { queue.jobs.count == 6 && !queue.jobs.contains { $0.state == .reading } }
+        let job = { (name: String) in queue.jobs.first { $0.source.lastPathComponent.hasPrefix(name) }! }
+        queue.apply(Preset.builtIn("smaller")!, to: [job("Beach").id])
+        try await until { queue.jobs.filter { $0.info?.kind == .video }.allSatisfy { $0.estimate != nil } }
+        controller.selection = [job("Beach").id]
+        try await page(.all, "ready", large)
+        try await page(.all, "ready-small", small)
+
+        func inspector(_ name: String, _ id: UUID, height: CGFloat = 760) async throws {
+            controller.selection = [id]
+            try await draw("settings-of-\(name)", Inspector().themed(), NSSize(width: 272, height: height))
+        }
+        queue.apply(Preset.builtIn("under-25-mb")!, to: [job("Wedding").id])
+        queue.changeOptions(job("Wedding").id) {
+            $0.subtitles = SubtitleChoice(file: folder.file("Wedding, final cut, Vietnamese.srt"), mode: .burned(SubtitleStyle()))
+            $0.cut = TimeRangeCut(start: 3, end: 31.5)
+        }
+        try await inspector("video", job("Wedding").id, height: 980)
+        queue.changeOptions(job("Wedding").id) { $0 = FileOptions() }
+        try await inspector("sound", job("Interview").id)
+        try await inspector("picture", job("Cover").id)
+        queue.apply(Preset.builtIn("gif")!, to: [job("Forest").id])
+        try await inspector("gif", job("Forest").id)
+        queue.apply(Preset.builtIn("mp3")!, to: [job("Forest").id])
+        controller.selection = Set(queue.jobs.prefix(3).map(\.id))
+        let film = job("Beach")
+        try await draw("cut", CutSheet(job: film, info: film.info!).themed(), NSSize(width: 760, height: 468))
+        queue.changeOptions(film.id) { $0.cut = TimeRangeCut(start: 12.5, end: 48, mode: .fast) }
+        try await draw("cut-fast", CutSheet(job: film, info: film.info!).themed(), NSSize(width: 760, height: 468))
+        queue.changeOptions(film.id) { $0.cut = nil }
+
+        try await draw("panel-idle", MenuBarPanelView(), NSSize(width: 360, height: 420))
+        queue.apply(Preset.builtIn("smallest")!, to: [film.id, job("Wedding").id])
+        controller.start()
+        controller.selection = [film.id]
+        try await until { film.progress.secondsLeft != nil && film.progress.expectedBytes != nil }
+        try await page(.all, "working", large)
+        try await page(.all, "working-small", small)
+        try await draw("panel", MenuBarPanelView(), NSSize(width: 360, height: 460))
+        controller.togglePause()
+        try await page(.working, "paused", small)
+        try await page(.failed, "failed", small)
+        controller.cancel(Set(queue.jobs.map(\.id)))
+        try await until { !queue.isWorking }
+        try await page(.finished, "finished", small)
+        await queue.shutDown()
+        controller.remove(Set(queue.jobs.map(\.id)))
+        try await draw("panel-empty", MenuBarPanelView(), NSSize(width: 360, height: 240))
+    }
+}

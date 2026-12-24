@@ -1,0 +1,340 @@
+import Foundation
+
+/// One file to convert, with everything decided.
+public struct ConversionRequest: Sendable {
+    public var source: URL
+    public var info: MediaInfo
+    public var settings: ConversionSettings
+    public var options: FileOptions
+    /// Where the new file goes; nil puts it beside the original.
+    public var folder: URL?
+
+    public init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(), folder: URL? = nil) {
+        self.source = source
+        self.info = info
+        self.settings = settings
+        self.options = options
+        self.folder = folder
+    }
+
+    public var destination: URL { folder ?? source.deletingLastPathComponent() }
+    public var baseName: String { source.deletingPathExtension().lastPathComponent }
+}
+
+public struct ConversionResult: Hashable, Sendable {
+    public var file: URL
+    public var bytes: Int64
+    public var seconds: Double
+    /// Of the picture written; nil for sound.
+    public var size: PixelSize?
+    /// How far the original could be read, in seconds, when it is damaged and breaks off before its end.
+    public var breaksOffAt: Double?
+
+    public init(file: URL, bytes: Int64, seconds: Double, size: PixelSize? = nil, breaksOffAt: Double? = nil) {
+        self.file = file
+        self.bytes = bytes
+        self.seconds = seconds
+        self.size = size
+        self.breaksOffAt = breaksOffAt
+    }
+}
+
+/// Converts one file: writes beside the final place under a temporary name, reads the result back, and only then names it.
+/// The original is only ever read.
+public final class Converter: @unchecked Sendable {
+    /// What the job's log shows: the commands run and what ffmpeg wrote.
+    public struct Log: Sendable {
+        public var commands: [String] = []
+        public var lines: [String] = []
+    }
+
+    private let request: ConversionRequest
+    private let tools: MediaTools
+    private let temporaryFiles: TemporaryFiles
+    private let chip: EncoderChip
+    private let onProgress: @Sendable (ConversionProgress) -> Void
+    private let lock = NSLock()
+    private var process: ToolProcess?
+    private var isPaused = false
+    private var log = Log()
+
+    public init(
+        _ request: ConversionRequest, tools: MediaTools, temporaryFiles: TemporaryFiles, chip: EncoderChip = .current,
+        onProgress: @escaping @Sendable (ConversionProgress) -> Void = { _ in }
+    ) {
+        self.request = request
+        self.tools = tools
+        self.temporaryFiles = temporaryFiles
+        self.chip = chip
+        self.onProgress = onProgress
+    }
+
+    public var currentLog: Log { lock.withLock { log } }
+
+    public func pause() {
+        lock.withLock {
+            isPaused = true
+            process?.pause()
+        }
+    }
+
+    public func resume() {
+        lock.withLock {
+            isPaused = false
+            process?.resume()
+        }
+    }
+
+    /// Runs to the end; cancelling the task stops ffmpeg and leaves nothing behind.
+    public func run() async throws -> ConversionResult {
+        let started = Date()
+        let folder = request.destination
+        guard FileManager.default.fileExists(atPath: request.source.path) else { throw ConversionFailure.sourceMissing }
+        guard FileManager.default.isWritableFile(atPath: folder.path) else { throw ConversionFailure.cannotWrite(folder: folder.path) }
+
+        let temporary = OutputPlacement.temporaryURL(in: folder)
+        temporaryFiles.add(temporary)
+        defer { temporaryFiles.remove(temporary) }
+
+        do {
+            return try await convert(in: folder, at: temporary, since: started)
+        } catch let failure as ConversionFailure {
+            guard case .encoder = failure else { throw failure }
+            // ffmpeg doesn't always say so: what it was writing or reading went away, with a disk that was unplugged for one.
+            if !FileManager.default.fileExists(atPath: request.source.path) { throw ConversionFailure.sourceMissing }
+            if !FileManager.default.isWritableFile(atPath: folder.path) || !FileManager.default.fileExists(atPath: temporary.path) { throw ConversionFailure.cannotWrite(folder: folder.path) }
+            throw hasNoRoom(in: folder) ? .diskFull : failure
+        }
+    }
+
+    private func convert(in folder: URL, at temporary: URL, since started: Date) async throws -> ConversionResult {
+        var size: PixelSize?, breaksOffAt: Double?
+        if request.settings.format.family == .image {
+            size = try await convertPicture(to: temporary)
+        } else {
+            guard tools.arePresent else { throw ConversionFailure.toolMissing }
+            if request.settings.format.family == .video, case .targetSize(let bytes) = request.settings.video.rate, !keepsVideo {
+                size = try await fit(into: bytes, at: temporary)
+            } else {
+                let command = try plan(nil)
+                try await encode(command, to: temporary)
+                size = command.outputSize
+            }
+            // A file that can't be read back is no result, whatever ffmpeg's exit code says.
+            guard let written = try? await tools.probe(temporary) else {
+                throw Task.isCancelled ? ConversionFailure.cancelled : .encoder(message: "")
+            }
+            if request.settings.format.family != .animation {
+                // Nothing but a header: the original has a track and nothing in it.
+                guard let duration = written.duration else { throw ConversionFailure.unreadable }
+                breaksOffAt = breakingPoint(duration)
+            }
+        }
+        if Task.isCancelled { throw ConversionFailure.cancelled }
+        let bytes = Self.fileSize(temporary)
+        let file = try OutputPlacement.place(temporary, base: request.baseName, fileExtension: request.settings.format.fileExtension, folder: folder)
+        return ConversionResult(file: file, bytes: bytes, seconds: Date().timeIntervalSince(started), size: size, breaksOffAt: breaksOffAt)
+    }
+
+    /// ffmpeg converts what it can of a damaged file and calls that a success. Both have to be there: something it
+    /// complained about, and a result clearly shorter than the original says it is.
+    private func breakingPoint(_ written: Double) -> Double? {
+        guard let expected = request.options.cut?.duration ?? request.info.duration, written < expected * 0.98 - 1, !currentLog.lines.isEmpty else { return nil }
+        return (request.options.cut?.start ?? 0) + written
+    }
+
+    private func hasNoRoom(in folder: URL) -> Bool {
+        let free = (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity
+        return free.map { $0 < 1_000_000 } ?? false
+    }
+
+    private var keepsVideo: Bool { CommandPlanner.keepsVideo(request.info, settings: request.settings, options: request.options) }
+
+    private func plan(_ attempt: CommandPlanner.Attempt?) throws -> CommandPlan {
+        try CommandPlanner.plan(source: request.source, info: request.info, settings: request.settings, options: request.options, chip: chip, attempt: attempt)
+    }
+
+    // MARK: - Running ffmpeg
+
+    private func encode(_ plan: CommandPlan, to output: URL, reports: Bool = true) async throws {
+        try Task.checkCancellationAsFailure()
+        var scratch: URL?
+        defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
+        if let subtitles = plan.burnedSubtitles {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FormatChef-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            scratch = folder
+            try SubtitleFile.utf8Copy(of: subtitles, at: folder.appendingPathComponent(CommandPlanner.burnedSubtitleName(for: subtitles)))
+        }
+        let arguments = plan.arguments + [output.path]
+        lock.withLock { log.commands.append(Self.commandLine(arguments)) }
+        let progress = ProgressReader(plan, send: reports ? onProgress : nil)
+        let process = ToolProcess(tools.ffmpeg, arguments: arguments, directory: scratch) { progress.add($0) }
+        lock.withLock {
+            self.process = process
+            // Paused between two runs of ffmpeg: the new one waits as well.
+            if isPaused { process.pause() }
+        }
+        let exit = try await process.run()
+        lock.withLock {
+            self.process = nil
+            log.lines += exit.errorLines
+        }
+        if Task.isCancelled { throw ConversionFailure.cancelled }
+        guard exit.succeeded else { throw ConversionFailure.from(errorLines: exit.errorLines) }
+    }
+
+    /// The command as it could be typed into Terminal.
+    static func commandLine(_ arguments: [String]) -> String {
+        (["ffmpeg"] + arguments).map { argument in
+            let isPlain = !argument.isEmpty && argument.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_./:=,+%@".contains($0)) }
+            return isPlain ? argument : "'" + argument.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        }.joined(separator: " ")
+    }
+
+    // MARK: - A file under a size
+
+    private func fit(into target: Int64, at output: URL) async throws -> PixelSize? {
+        guard let video = request.info.video else { throw ConversionFailure.noVideo }
+        let settings = request.settings
+        guard let duration = request.options.cut?.duration ?? request.info.duration else { throw ConversionFailure.unreadable }
+        guard var budget = TargetSize.budget(
+            bytes: target, duration: duration, hasAudio: request.options.audio != .none && !(request.info.audio.isEmpty && request.options.audio == .all),
+            audioKilobits: settings.audio.bitRate ?? 128, codec: settings.video.codec
+        ) else { throw ConversionFailure.cannotReachSize(bytes: target) }
+        let candidates: [Int?] = TargetSize.candidates(
+            size: video.size, maxShortSide: settings.video.maxShortSide, frameRate: min(video.frameRate, settings.video.maxFrameRate ?? .infinity),
+            videoBitRate: budget.video, codec: settings.video.codec
+        )
+
+        var step = 0, encodes = 0
+        while encodes < 3 {
+            let shortSide = candidates[step], isLast = step == candidates.count - 1
+            let attempt = CommandPlanner.Attempt(videoBitRate: budget.video, audioKilobits: budget.audioKilobits, shortSide: shortSide)
+            // Only VideoToolbox has a floor to look for. The last size has nothing after it to fall back on, so it is just tried.
+            if [.h264, .hevc].contains(settings.video.codec), !isLast {
+                onProgress(ConversionProgress(stage: .trying(shortSide: shortSide)))
+                if let sample = try await sampleBitRate(attempt, duration: duration), Double(sample) > Double(budget.video) * Self.sampleAllowance {
+                    step += 1
+                    continue
+                }
+            }
+            let command = try plan(attempt)
+            try await encode(command, to: output)
+            encodes += 1
+            let bytes = Self.fileSize(output)
+            if bytes <= target { return command.outputSize }
+            // Over: a smaller picture, and less asked for by as much as it went over.
+            budget.video = Int(Double(budget.video) * Double(target) / Double(bytes) * 0.97)
+            if !isLast { step += 1 }
+        }
+        throw ConversionFailure.cannotReachSize(bytes: target)
+    }
+
+    /// How far a sample may run over before its size of picture is given up.
+    static let sampleAllowance = 1.1
+
+    /// Bits a second the picture takes in a few short samples encoded with those settings.
+    private func sampleBitRate(_ attempt: CommandPlanner.Attempt?, duration: Double) async throws -> Int? {
+        let start = request.options.cut?.start ?? 0
+        // Many short ones tell more about a whole film; the search for a size runs often and has a second look at the result.
+        let (count, longest) = attempt == nil ? (8, 1.0) : (3, 2.0)
+        let length = min(longest, duration)
+        var bytes: Int64 = 0
+        let points = TargetSize.samplePoints(duration: duration, count: count, length: longest)
+        for point in points {
+            let plan = try CommandPlanner.samplePlan(
+                source: request.source, info: request.info, settings: request.settings, options: request.options,
+                at: start + point, duration: length, chip: chip, attempt: attempt
+            )
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("FormatChef-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: file) }
+            try await encode(plan, to: file, reports: false)
+            bytes += attempt == nil ? await wholeFileShare(of: file, plan) : Self.fileSize(file)
+        }
+        return Int(Double(bytes) * 8 / (length * Double(points.count)))
+    }
+
+    /// What a sample would weigh from the middle of the file. Each sample starts with a key frame, many times the size of
+    /// the others, while the whole file has one only every few seconds.
+    private func wholeFileShare(of sample: URL, _ plan: CommandPlan) async -> Int64 {
+        let size = Self.fileSize(sample)
+        guard let rate = plan.frameRate, request.settings.video.codec != .proRes, let packets = try? await tools.packetSizes(of: sample), packets.count > 1 else { return size }
+        let others = Double(packets.dropFirst().reduce(0, +)) / Double(packets.count - 1)
+        let interval = Double(CommandPlanner.keyFrameInterval(rate))
+        return Int64((Double(packets[0]) / interval + others * (interval - 1) / interval) * Double(packets.count))
+    }
+
+    /// About how large the new file will be, from a few seconds encoded the same way. Nil when there is no telling
+    /// without converting: pictures, animations, sound that keeps everything.
+    public func estimatedBytes() async throws -> Int64? {
+        let settings = request.settings
+        guard let duration = request.options.cut?.duration ?? request.info.duration else { return nil }
+        let kept = request.info.fileSize > 0 ? request.info.duration.map { Double(request.info.fileSize) / $0 * duration } : nil
+        switch settings.format.family {
+        case .image, .animation:
+            return nil
+        case .audio:
+            guard ![.flac, .alac].contains(settings.format) else { return nil }
+            if [.wav, .aiff].contains(settings.format) {
+                guard let track = request.info.audio.first else { return nil }
+                let channels = min(track.channels, settings.audio.channels ?? .max)
+                return Int64(duration * Double((settings.audio.sampleRate ?? track.sampleRate) * channels * (track.bitDepth > 16 ? 3 : 2)))
+            }
+            return Int64(duration * Double(settings.audio.bitRate ?? 192) * 125)
+        case .video:
+            if keepsVideo { return kept.map { Int64($0) } }
+            let sound = settings.video.codec == .proRes ? 1536.0 : Double(settings.audio.bitRate ?? 192)
+            let tracks: Double = switch request.options.audio { case .none: 0; case .all: Double(request.info.audio.count); default: 1 }
+            switch settings.video.rate {
+            case .targetSize(let bytes): return bytes
+            case .bitRate(let kilobits): return Int64(duration * (Double(kilobits) + sound * tracks) * 125)
+            case .quality:
+                guard let picture = try await sampleBitRate(nil, duration: duration) else { return nil }
+                return Int64(duration * (Double(picture) + sound * tracks * 1000) / 8)
+            }
+        }
+    }
+
+    // MARK: - Pictures
+
+    private func convertPicture(to output: URL) async throws -> PixelSize {
+        let source = request.source, settings = request.settings
+        return try await Task.detached(priority: .userInitiated) {
+            try ImageConverter.convert(source, to: output, format: settings.format, settings: settings.image)
+        }.value
+    }
+
+    private static func fileSize(_ url: URL) -> Int64 {
+        var info = stat()
+        return stat(url.path, &info) == 0 ? Int64(info.st_size) : 0
+    }
+}
+
+/// Turns ffmpeg's lines into progress, off the main thread.
+private final class ProgressReader: @unchecked Sendable {
+    private let plan: CommandPlan
+    private let send: (@Sendable (ConversionProgress) -> Void)?
+    private let lock = NSLock()
+    private var parser = ProgressParser()
+    private var pace = Pace()
+
+    init(_ plan: CommandPlan, send: (@Sendable (ConversionProgress) -> Void)?) {
+        self.plan = plan
+        self.send = send
+    }
+
+    func add(_ line: String) {
+        let progress: ConversionProgress? = lock.withLock {
+            guard let report = parser.add(line) else { return nil }
+            return ConversionProgress(report, duration: plan.duration, frameRate: plan.frameRate, pace: &pace, now: ProcessInfo.processInfo.systemUptime)
+        }
+        if let progress { send?(progress) }
+    }
+}
+
+extension Task where Success == Never, Failure == Never {
+    static func checkCancellationAsFailure() throws {
+        if isCancelled { throw ConversionFailure.cancelled }
+    }
+}

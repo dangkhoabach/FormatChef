@@ -1,0 +1,193 @@
+import FormatChefCore
+import Foundation
+import SwiftUI
+
+/// Sizes, lengths, names of formats and reasons, in the language of the app.
+@MainActor
+enum Words {
+    private static var locale: Locale { AppLocale.selected.locale }
+
+    static func size(_ bytes: Int64) -> String {
+        bytes.formatted(.byteCount(style: .file, spellsOutZero: false).locale(locale))
+    }
+
+    /// "2 min 10 s": how long something still takes, not to the second when it takes hours.
+    static func duration(_ seconds: Double) -> String {
+        let seconds = max(1, seconds)
+        // Above ten minutes the seconds only flicker.
+        let rounded = seconds >= 600 ? (seconds / 60).rounded(.up) * 60 : seconds.rounded(.up)
+        return Duration.seconds(rounded).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2).locale(locale)).replacingOccurrences(of: ", ", with: " ")
+    }
+
+    static func percent(_ fraction: Double) -> String {
+        // Never "100%" for what is still being written.
+        min(0.99, max(0, fraction)).formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down).locale(locale))
+    }
+
+    static func number(_ value: Double, digits: Int = 1) -> String {
+        value.formatted(.number.precision(.fractionLength(0...digits)).locale(locale))
+    }
+
+    // MARK: - What a file is
+
+    static func codec(_ name: String) -> String {
+        switch name {
+        case "h264": "H.264"
+        case "hevc": "HEVC"
+        case "mpeg4", "msmpeg4v2", "msmpeg4v3": "MPEG-4"
+        case "mpeg2video": "MPEG-2"
+        case "mpeg1video": "MPEG-1"
+        case "prores": "ProRes"
+        case "dnxhd": "DNxHD"
+        case "mjpeg": "Motion JPEG"
+        case "wmv1", "wmv2", "wmv3", "vc1": "WMV"
+        case "theora": "Theora"
+        case "opus": "Opus"
+        case "vorbis": "Vorbis"
+        case "ac3": "Dolby Digital"
+        case "eac3": "Dolby Digital Plus"
+        case "wmav1", "wmav2", "wmapro": "WMA"
+        case _ where name.hasPrefix("pcm_"): "PCM"
+        default: name.uppercased()
+        }
+    }
+
+    static func channels(_ count: Int) -> String {
+        switch count {
+        case 1: String(localized: "Mono", bundle: AppLocale.bundle)
+        case 2: String(localized: "Stereo", bundle: AppLocale.bundle)
+        case 6: "5.1"
+        case 8: "7.1"
+        default: "\(count)"
+        }
+    }
+
+    static func size(_ size: PixelSize) -> String { "\(size.width) × \(size.height)" }
+
+    /// "MOV · HEVC 10-bit · 3840 × 2160 · 12:04"
+    static func summary(_ info: MediaInfo, of file: URL) -> String {
+        var parts = [file.pathExtension.uppercased()]
+        if info.kind == .image {
+            if let size = info.imageSize { parts.append(Self.size(size)) }
+        } else {
+            if let video = info.video {
+                parts.append(codec(video.codec) + (video.bitDepth > 8 ? " \(video.bitDepth)-bit" : "") + (video.isHDR ? " HDR" : ""))
+                let turned = video.rotation % 180 == 90 ? PixelSize(video.size.height, video.size.width) : video.size
+                parts.append(size(turned))
+            } else if let audio = info.audio.first {
+                if !info.formatIs(audio.codec, file) { parts.append(codec(audio.codec)) }
+                parts.append("\(number(Double(audio.sampleRate) / 1000)) kHz")
+                parts.append(channels(audio.channels))
+            }
+            if let duration = info.duration { parts.append(Timecode.text(duration, isRough: true)) }
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    static func track(_ track: AudioStream, number: Int) -> String {
+        let language = track.language.flatMap { $0 == "und" ? nil : locale.localizedString(forLanguageCode: $0) }
+        return (["\(number)", track.title, language, codec(track.codec), channels(track.channels)] as [String?]).compactMap { $0 }.joined(separator: " · ")
+    }
+
+    // MARK: - What it becomes
+
+    static func codec(_ codec: VideoCodec) -> String {
+        switch codec {
+        case .h264: "H.264"
+        case .hevc: "HEVC"
+        case .av1: "AV1"
+        case .vp9: "VP9"
+        case .proRes: "ProRes 422"
+        case .copy: String(localized: "As it is", bundle: AppLocale.bundle)
+        }
+    }
+
+    /// "MP4 · H.264 · AAC"
+    static func summary(_ settings: ConversionSettings) -> String {
+        switch settings.format.family {
+        case .video:
+            if settings.video.codec == .copy { return settings.format.name + " · " + String(localized: "nothing encoded", bundle: AppLocale.bundle) }
+            var parts = [settings.format.name, codec(settings.video.codec)]
+            if let side = settings.video.maxShortSide { parts.append("\(side)p") }
+            parts.append(settings.format == .webm ? "Opus" : settings.video.codec == .proRes ? "PCM" : "AAC")
+            return parts.joined(separator: " · ")
+        case .audio:
+            return [settings.format.name, settings.audio.bitRate.flatMap { settings.format.isLossless ? nil : "\($0) kbps" }].compactMap { $0 }.joined(separator: " · ")
+        case .animation:
+            return "\(settings.format.name) · \(settings.animation.maxLongSide) px · \(number(settings.animation.frameRate)) fps"
+        case .image:
+            var parts = [settings.format.name]
+            switch settings.image.resize {
+            case .original: break
+            case .longSide(let side): parts.append("\(side) px")
+            case .percent(let percent): parts.append("\(percent)%")
+            }
+            if !settings.format.isLossless { parts.append(String(localized: "quality \(settings.image.quality)", bundle: AppLocale.bundle)) }
+            return parts.joined(separator: " · ")
+        }
+    }
+
+    // MARK: - Why not
+
+    static func reason(_ failure: ConversionFailure) -> String {
+        let bundle = AppLocale.bundle
+        return switch failure {
+        case .cancelled: String(localized: "Stopped.", bundle: bundle)
+        case .unreadable: String(localized: "This file can't be read. It may be damaged, or not a video, sound or picture.", bundle: bundle)
+        case .pointsAtOtherFiles: String(localized: "This is only a list that points at other files. Add those files instead.", bundle: bundle)
+        case .sourceMissing: String(localized: "The original is no longer where it was.", bundle: bundle)
+        case .noVideo: String(localized: "There is no picture in this file.", bundle: bundle)
+        case .noAudio: String(localized: "There is no sound in this file.", bundle: bundle)
+        case .containerCannotHold(let codec, let format): String(localized: "\(format.name) can't hold \(Self.codec(codec)) as it is. Choose another format or codec.", bundle: bundle)
+        case .cannotReachSize(let bytes): String(localized: "It doesn't get under \(size(bytes)). Cut it shorter, or leave out the sound.", bundle: bundle)
+        case .diskFull: String(localized: "The disk filled up before it was finished. Make some room, then try again.", bundle: bundle)
+        case .cannotWrite(let folder): String(localized: "Nothing can be written in “\((folder as NSString).lastPathComponent)”. Choose another folder below.", bundle: bundle)
+        case .encoder(let message): String(localized: "ffmpeg gave up: \(message)", bundle: bundle)
+        case .toolMissing: String(localized: "A part of FormatChef is missing. Install it again.", bundle: bundle)
+        }
+    }
+
+    static func breaksOff(at seconds: Double) -> String {
+        String(localized: "The original is damaged and could only be read up to \(Timecode.text(seconds, isRough: true)). The new file ends there.", bundle: AppLocale.bundle)
+    }
+
+    /// Why a file can't become what is chosen for it.
+    static func misfit(_ job: ConversionJob) -> String {
+        let bundle = AppLocale.bundle, name = job.settings.format.name
+        return switch job.settings.format.family {
+        case .audio: String(localized: "There is no sound in this file to make \(name) from.", bundle: bundle)
+        case .image: String(localized: "Only pictures can become \(name). Choose another preset.", bundle: bundle)
+        default: String(localized: "There is no moving picture in this file to make \(name) from.", bundle: bundle)
+        }
+    }
+}
+
+private extension MediaInfo {
+    /// "MP3 · MP3" says it twice.
+    func formatIs(_ codec: String, _ file: URL) -> Bool { file.pathExtension.lowercased() == codec }
+}
+
+extension OutputFormat {
+    var isLossless: Bool { [.alac, .flac, .wav, .aiff, .png, .tiff].contains(self) }
+}
+
+extension Preset {
+    /// The built-in ones are translated, the user's own are their words.
+    @MainActor
+    var title: String { isBuiltIn ? String(localized: String.LocalizationValue(name), bundle: AppLocale.bundle) : name }
+
+    var systemImage: String {
+        switch id {
+        case "plays-everywhere": "play"
+        case "smaller": "arrow.down.right.and.arrow.up.left"
+        case "smallest": "arrow.down.to.line"
+        case "older-devices": "tv"
+        case "editing": "film"
+        case "web", "web-image": "globe"
+        case "container-only": "shippingbox"
+        case _ where id.hasPrefix("under-"): "scalemass"
+        default:
+            switch settings.format.family { case .video: "film"; case .audio: "music.note"; case .animation: "square.stack.3d.down.right"; case .image: "photo" }
+        }
+    }
+}

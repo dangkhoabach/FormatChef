@@ -1,0 +1,651 @@
+import FormatChefCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The settings of the chosen files. With several of a kind chosen, a change goes to all of them.
+struct Inspector: View {
+    private let controller = QueueController.shared
+    private let settings = SettingsStore.shared
+    @State private var isCutting = false
+    @State private var isShowingLog = false
+    @State private var isNaming = false
+    @State private var newName = ""
+
+    private var jobs: [ConversionJob] { controller.edited }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let job = jobs.first, let info = job.info {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if jobs.count > 1 {
+                            Text("Settings of \(jobs.count) files").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                        } else if info.kind != .audio {
+                            JobPicture(job: job, size: CGSize(width: 240, height: 122))
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Preset").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.secondaryText)
+                            presetMenu(job, info)
+                        }
+                        SettingsRows(job: job, info: info, isSingle: jobs.count == 1, isCutting: $isCutting, change: change)
+                        if !canChange {
+                            Text("Being converted. Stop it to change something.").font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                    .padding(16)
+                    .disabled(!canChange)
+                }
+                .sheet(isPresented: $isCutting) { CutSheet(job: job, info: info).inAppLanguage() }
+            } else {
+                Text(controller.selection.isEmpty ? "Choose a file to see its settings" : "This file has no settings")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Rectangle().fill(Theme.line).frame(height: 1)
+            footer
+        }
+        .background(Theme.sidebar)
+        .alert("Save as a preset", isPresented: $isNaming) {
+            TextField("Name", text: $newName)
+            Button("Save") { save() }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var canChange: Bool { jobs.contains(where: \.isEditable) }
+
+    private func change(_ body: (inout ConversionSettings) -> Void) { controller.queue.change(Set(jobs.map(\.id)), body) }
+
+    // MARK: - Preset
+
+    private func presetMenu(_ job: ConversionJob, _ info: MediaInfo) -> some View {
+        let preset = PresetStore.shared.preset(job.presetID)
+        let isMixed = Set(jobs.map(\.settings)).count > 1
+        return Menu {
+            PresetMenuItems(families: OutputFormat.Family.possible(for: info.kind), chosen: isMixed ? nil : preset?.id) { controller.queue.apply($0, to: Set(jobs.map(\.id))) }
+            Divider()
+            Button("Save as a Preset…") {
+                newName = Words.summary(job.settings)
+                isNaming = true
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: preset?.systemImage ?? "slider.horizontal.3").foregroundStyle(Theme.accentText).frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Group {
+                        if isMixed { Text("Different settings") } else if let preset { Text(verbatim: preset.title) } else { Text("Your own settings") }
+                    }
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                    if !isMixed { Text(verbatim: Words.summary(job.settings)).font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText) }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondaryText)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(Theme.selection, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accentText))
+            .contentShape(Rectangle())
+            // One button to VoiceOver, not one for each thing in it.
+            .accessibilityElement(children: .combine)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityHint("Preset")
+    }
+
+    private func save() {
+        guard let job = jobs.first, !newName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let preset = PresetStore.shared.add(name: newName.trimmingCharacters(in: .whitespaces), settings: job.settings)
+        controller.queue.apply(preset, to: Set(jobs.map(\.id)))
+    }
+
+    // MARK: - Where to
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            FolderMenu()
+            Spacer(minLength: 0)
+            Button { isShowingLog = true } label: {
+                Image(systemName: "terminal").frame(width: 26, height: 24).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.secondaryText)
+            .help("Command and log")
+            .accessibilityLabel("Command and log")
+            .disabled(logged == nil)
+            .opacity(logged == nil ? 0.4 : 1)
+            .sheet(isPresented: $isShowingLog) { if let logged { LogSheet(job: logged).inAppLanguage() } }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+    }
+
+    private var logged: ConversionJob? { controller.selected.first { !$0.log.commands.isEmpty } }
+}
+
+/// Where new files go. Settings has the same choice.
+struct FolderMenu: View {
+    private let settings = SettingsStore.shared
+
+    var body: some View {
+        Menu {
+            Toggle("Next to the original", isOn: Binding(get: { settings.settings.folder == nil }, set: { _ in settings.settings.folder = nil }))
+            if let folder = settings.settings.folder {
+                Toggle(isOn: .constant(true)) { Text(verbatim: (folder as NSString).lastPathComponent) }
+            }
+            Divider()
+            Button("Choose a Folder…", action: choose)
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "folder").foregroundStyle(Theme.secondaryText)
+                if settings.settings.folder == nil {
+                    Text("Next to the original")
+                } else if let folder = settings.folder {
+                    Text(verbatim: folder.lastPathComponent)
+                } else {
+                    // On a disk that was taken out.
+                    Text("Folder not there: next to the original").foregroundStyle(Theme.warning)
+                }
+            }
+            .font(.system(size: 12.5))
+            .foregroundStyle(Theme.text)
+            .lineLimit(1)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help(Text(verbatim: settings.settings.folder ?? ""))
+        .accessibilityHint("Where new files go")
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        settings.settings.folder = folder.path
+    }
+}
+
+// MARK: - The rows
+
+private struct SettingsRows: View {
+    let job: ConversionJob
+    let info: MediaInfo
+    let isSingle: Bool
+    @Binding var isCutting: Bool
+    let change: ((inout ConversionSettings) -> Void) -> Void
+    private let queue = QueueController.shared.queue
+
+    private var settings: ConversionSettings { job.settings }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            formatRow
+            switch settings.format.family {
+            case .video: videoRows
+            case .audio: audioRows
+            case .animation: animationRows
+            case .image: imageRows
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 2)
+        .card()
+    }
+
+    private func row(_ title: LocalizedStringKey, isFirst: Bool = false, @ViewBuilder control: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            if !isFirst { Rectangle().fill(Theme.line).frame(height: 1) }
+            HStack(spacing: 8) {
+                Text(title).font(.system(size: 12.5)).foregroundStyle(Theme.text).lineLimit(1).layoutPriority(1)
+                Spacer(minLength: 4)
+                control().labelsHidden().controlSize(.small)
+            }
+            .frame(minHeight: 34)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func note(_ text: Text) -> some View {
+        text.font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 9)
+    }
+
+    private func value<Value>(_ path: WritableKeyPath<ConversionSettings, Value>) -> Binding<Value> {
+        Binding(get: { job.settings[keyPath: path] }, set: { new in change { $0[keyPath: path] = new } })
+    }
+
+    private var formatRow: some View {
+        row("Format", isFirst: true) {
+            Picker("Format", selection: Binding(get: { settings.format }, set: { new in change { $0.setFormat(new) } })) {
+                ForEach(OutputFormat.formats(settings.format.family), id: \.self) { Text(verbatim: $0.name).tag($0) }
+            }
+        }
+    }
+
+    // MARK: Video
+
+    @ViewBuilder
+    private var videoRows: some View {
+        let keeps = CommandPlanner.keepsVideo(info, settings: settings, options: job.options)
+        row("Codec") {
+            Picker("Codec", selection: value(\.video.codec)) {
+                ForEach(settings.format.videoCodecs, id: \.self) { Text(verbatim: Words.codec($0)).tag($0) }
+            }
+        }
+        if keeps, settings.video.codec != .copy, job.options.cut?.mode != .fast {
+            note(Text("The picture already is what you ask for, so it is kept as it is."))
+        }
+        if settings.video.codec != .copy {
+            if settings.video.codec != .proRes { rateRows }
+            row("Size") {
+                Picker("Size", selection: value(\.video.maxShortSide)) {
+                    Text("Original").tag(Int?.none)
+                    ForEach(sizes, id: \.self) { Text(verbatim: "\($0)p").tag(Int?.some($0)) }
+                }
+            }
+            row("Frame rate") {
+                Picker("Frame rate", selection: value(\.video.maxFrameRate)) {
+                    Text("Original").tag(Double?.none)
+                    ForEach([60.0, 50, 30, 25, 24, 15], id: \.self) { Text("at most \(Words.number($0))").tag(Double?.some($0)) }
+                }
+            }
+            row("Turn") {
+                Picker("Turn", selection: value(\.video.rotation)) {
+                    Text("As it is").tag(0)
+                    Text("Right").tag(90)
+                    Text("Upside down").tag(180)
+                    Text("Left").tag(270)
+                }
+            }
+            if info.video?.isHDR == true, settings.video.codec != .h264 {
+                row("Keep HDR") { Toggle("Keep HDR", isOn: value(\.video.keepsHDR)).toggleStyle(.switch).controlSize(.mini) }
+            }
+        }
+        cutRow
+        soundRows
+        if settings.video.codec != .proRes, settings.video.codec != .copy, job.options.audio != .none { bitRateRow("Sound quality") }
+        if isSingle { SubtitleRows(job: job, row: { title, control in AnyView(row(title) { control }) }) }
+    }
+
+    private enum RateKind { case quality, bitRate, targetSize }
+
+    private var rateKind: Binding<RateKind> {
+        Binding {
+            switch settings.video.rate { case .quality: .quality; case .bitRate: .bitRate; case .targetSize: .targetSize }
+        } set: { kind in
+            change {
+                switch kind {
+                case .quality: $0.video.rate = .quality(.standard)
+                case .bitRate: $0.video.rate = .bitRate(4000)
+                case .targetSize: $0.video.rate = .targetSize(25_000_000)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var rateRows: some View {
+        row("Quality or size") {
+            Picker("Quality or size", selection: rateKind) {
+                Text("Quality").tag(RateKind.quality)
+                Text("Bit rate").tag(RateKind.bitRate)
+                Text("Under a size").tag(RateKind.targetSize)
+            }
+        }
+        switch settings.video.rate {
+        case .quality(let quality):
+            VStack(spacing: 4) {
+                HStack {
+                    Text("Quality").font(.system(size: 12.5)).foregroundStyle(Theme.text)
+                    Spacer()
+                    Text(quality.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.text)
+                }
+                let steps = VideoQuality.allCases
+                Slider(value: Binding(
+                    get: { Double(steps.firstIndex(of: quality) ?? 1) },
+                    set: { new in change { $0.video.rate = .quality(steps[min(max(Int(new.rounded()), 0), steps.count - 1)]) } }
+                ), in: 0...Double(steps.count - 1), step: 1) { Text("Quality") }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .accessibilityValue(Text(quality.title))
+            }
+            .padding(.bottom, 9)
+        case .bitRate(let kilobits):
+            row("Picture") {
+                NumberField(value: kilobits, range: 100...200_000, unit: "kbps") { new in change { $0.video.rate = .bitRate(new) } }
+            }
+        case .targetSize(let bytes):
+            row("Under") {
+                NumberField(value: Int(bytes / 1_000_000), range: 1...100_000, unit: "MB") { new in change { $0.video.rate = .targetSize(Int64(new) * 1_000_000) } }
+            }
+            note(Text("Never larger than this. The picture gets smaller when it has to."))
+        }
+    }
+
+    /// Only what makes the picture smaller: nothing is ever enlarged.
+    private var sizes: [Int] {
+        let own = info.video?.size.shortSide ?? .max
+        return [2160, 1440, 1080, 720, 540, 480, 360].filter { $0 < own || $0 == settings.video.maxShortSide }
+    }
+
+    // MARK: Sound
+
+    @ViewBuilder
+    private var audioRows: some View {
+        if !settings.format.isLossless { bitRateRow("Quality") }
+        row("Channels") {
+            Picker("Channels", selection: value(\.audio.channels)) {
+                Text("Original").tag(Int?.none)
+                Text("Stereo").tag(Int?.some(2))
+                Text("Mono").tag(Int?.some(1))
+            }
+        }
+        if settings.format != .opus {
+            row("Sample rate") {
+                Picker("Sample rate", selection: value(\.audio.sampleRate)) {
+                    Text("Original").tag(Int?.none)
+                    ForEach([48_000, 44_100, 22_050], id: \.self) { Text(verbatim: "\(Words.number(Double($0) / 1000)) kHz").tag(Int?.some($0)) }
+                }
+            }
+        }
+        if isSingle, info.audio.count > 1 { soundRows }
+        cutRow
+    }
+
+    private func bitRateRow(_ title: LocalizedStringKey) -> some View {
+        row(title) {
+            Picker(title, selection: value(\.audio.bitRate)) {
+                let steps = [320, 256, 192, 160, 128, 96, 64]
+                ForEach(steps + (settings.audio.bitRate.map { steps.contains($0) ? [] : [$0] } ?? []), id: \.self) { Text(verbatim: "\($0) kbps").tag(Int?.some($0)) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var soundRows: some View {
+        if isSingle {
+            row("Sound") {
+                Menu {
+                    choice("All tracks", .all).disabled(info.audio.isEmpty)
+                    if info.audio.count > 1 {
+                        ForEach(Array(info.audio.enumerated()), id: \.element.id) { position, track in
+                            Toggle(isOn: chosen(.track(track.index))) { Text(verbatim: Words.track(track, number: position + 1)) }
+                        }
+                    }
+                    if settings.format.family == .video {
+                        choice("None", .none)
+                        Divider()
+                        Button("Another File…", action: chooseSound)
+                    }
+                } label: { soundLabel }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var soundLabel: some View {
+        switch job.options.audio {
+        case .all: if info.audio.isEmpty { Text("None") } else { Text("All tracks") }
+        case .none: Text("None")
+        case .track(let index): Text(verbatim: info.audio.firstIndex { $0.index == index }.map { Words.track(info.audio[$0], number: $0 + 1) } ?? "")
+        case .replace(let file): Text(verbatim: file.lastPathComponent)
+        }
+    }
+
+    private func chosen(_ audio: AudioChoice) -> Binding<Bool> {
+        Binding(get: { job.options.audio == audio }, set: { _ in queue.changeOptions(job.id) { $0.audio = audio } })
+    }
+
+    private func choice(_ title: LocalizedStringKey, _ audio: AudioChoice) -> some View { Toggle(title, isOn: chosen(audio)) }
+
+    private func chooseSound() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio, .audiovisualContent]
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        queue.changeOptions(job.id) { $0.audio = .replace(file) }
+    }
+
+    // MARK: Moving pictures
+
+    @ViewBuilder
+    private var animationRows: some View {
+        row("Size") {
+            Picker("Size", selection: value(\.animation.maxLongSide)) {
+                ForEach([1280, 960, 800, 640, 480, 320, 240], id: \.self) { Text(verbatim: "\($0) px").tag($0) }
+            }
+        }
+        row("Frame rate") {
+            Picker("Frame rate", selection: value(\.animation.frameRate)) {
+                ForEach([30.0, 24, 20, 15, 12, 10, 8], id: \.self) { Text(verbatim: "\(Words.number($0)) fps").tag($0) }
+            }
+        }
+        cutRow
+        if let duration = job.options.cut?.duration ?? info.duration, duration > 30 {
+            note(Text("More than half a minute makes a very large file. Cut out the part you need."))
+        }
+    }
+
+    // MARK: Pictures
+
+    private enum ResizeKind { case original, longSide, percent }
+
+    @ViewBuilder
+    private var imageRows: some View {
+        row("Size") {
+            Picker("Size", selection: Binding<ResizeKind> {
+                switch settings.image.resize { case .original: .original; case .longSide: .longSide; case .percent: .percent }
+            } set: { kind in
+                change { $0.image.resize = switch kind { case .original: .original; case .longSide: .longSide(1920); case .percent: .percent(50) } }
+            }) {
+                Text("Original").tag(ResizeKind.original)
+                Text("Longest side").tag(ResizeKind.longSide)
+                Text("Percent").tag(ResizeKind.percent)
+            }
+        }
+        switch settings.image.resize {
+        case .original: EmptyView()
+        case .longSide(let side):
+            row("Longest side") { NumberField(value: side, range: 16...30_000, unit: "px") { new in change { $0.image.resize = .longSide(new) } } }
+        case .percent(let percent):
+            row("Percent") { NumberField(value: percent, range: 1...100, unit: "%") { new in change { $0.image.resize = .percent(new) } } }
+        }
+        if !settings.format.isLossless {
+            VStack(spacing: 4) {
+                row("Quality") { Text(verbatim: "\(settings.image.quality)").font(.system(size: 12.5, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.text) }
+                Slider(value: Binding(get: { Double(settings.image.quality) }, set: { new in change { $0.image.quality = Int(new.rounded()) } }), in: 10...100) { Text("Quality") }
+                    .labelsHidden()
+                    .controlSize(.small)
+            }
+            .padding(.bottom, 9)
+        }
+        if settings.format == .jpeg, settings.image.resize == .original, ["JPG", "JPEG"].contains(info.formatName) {
+            note(Text("This already is a JPEG. Encoding it again costs a little quality and can make it larger."))
+        }
+        row("Keep photo details") {
+            Toggle("Keep photo details", isOn: value(\.image.keepsMetadata)).toggleStyle(.switch).controlSize(.mini).help("Date, place and camera")
+        }
+    }
+
+    // MARK: Cut
+
+    @ViewBuilder
+    private var cutRow: some View {
+        if isSingle, let duration = info.duration, duration > 0.2 {
+            row("Cut") {
+                Button { isCutting = true } label: {
+                    if let cut = job.options.cut {
+                        Text(verbatim: "\(Timecode.text(cut.start, isRough: true)) – \(Timecode.text(cut.end, isRough: true))").monospacedDigit()
+                    } else {
+                        Text("Whole file")
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct SubtitleRows: View {
+    let job: ConversionJob
+    let row: (LocalizedStringKey, AnyView) -> AnyView
+    private let queue = QueueController.shared.queue
+
+    private var choice: SubtitleChoice? { job.options.subtitles }
+    /// Drawing on the picture means encoding it.
+    private var canBurn: Bool { job.settings.video.codec != .copy && job.options.cut?.mode != .fast }
+
+    var body: some View {
+        row("Subtitles", AnyView(Menu {
+            Toggle("None", isOn: Binding(get: { choice == nil }, set: { _ in queue.changeOptions(job.id) { $0.subtitles = nil } }))
+            if let choice { Toggle(isOn: .constant(true)) { Text(verbatim: choice.file.lastPathComponent) } }
+            Divider()
+            Button("Choose a File…", action: choose)
+        } label: {
+            if let choice { Text(verbatim: choice.file.lastPathComponent) } else { Text("None") }
+        }))
+        if let choice {
+            row("Shown as", AnyView(Picker("Shown as", selection: Binding(
+                get: { if case .burned = choice.mode { true } else { false } },
+                set: { burned in change { $0.mode = burned ? .burned(SubtitleStyle()) : .track } }
+            )) {
+                Text("A track to switch on").tag(false)
+                if canBurn { Text("Part of the picture").tag(true) }
+            }))
+            switch choice.mode {
+            case .track:
+                row("Language", AnyView(Picker("Language", selection: Binding(get: { choice.language }, set: { new in change { $0.language = new } })) {
+                    Text("Not said").tag(String?.none)
+                    ForEach(Self.languages, id: \.self) { code in
+                        Text(verbatim: AppLocale.selected.locale.localizedString(forLanguageCode: code) ?? code).tag(String?.some(code))
+                    }
+                }))
+            case .burned(let style):
+                row("Font", AnyView(Picker("Font", selection: Binding(get: { style.fontName }, set: { new in restyle(style) { $0.fontName = new } })) {
+                    ForEach(Self.fonts.contains(style.fontName) ? Self.fonts : Self.fonts + [style.fontName], id: \.self) { Text(verbatim: $0).tag($0) }
+                }))
+                row("Letter size", AnyView(Picker("Letter size", selection: Binding(get: { style.fontSize }, set: { new in restyle(style) { $0.fontSize = new } })) {
+                    Text("Small").tag(14)
+                    Text("Medium").tag(18)
+                    Text("Large").tag(24)
+                }))
+                row("Position", AnyView(Picker("Position", selection: Binding(get: { style.position }, set: { new in restyle(style) { $0.position = new } })) {
+                    Text("Bottom").tag(SubtitleStyle.Position.bottom)
+                    Text("Top").tag(SubtitleStyle.Position.top)
+                }))
+            }
+        }
+    }
+
+    private func change(_ body: (inout SubtitleChoice) -> Void) {
+        queue.changeOptions(job.id) { if var subtitles = $0.subtitles { body(&subtitles); $0.subtitles = subtitles } }
+    }
+
+    private func restyle(_ style: SubtitleStyle, _ body: (inout SubtitleStyle) -> Void) {
+        var style = style
+        body(&style)
+        change { $0.mode = .burned(style) }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = SubtitleFile.extensions.compactMap { UTType(filenameExtension: $0) }
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        queue.changeOptions(job.id) { $0.subtitles = SubtitleChoice(file: file, language: AppLocale.selected == .vi ? "vie" : nil) }
+    }
+
+    static let languages = ["vie", "eng", "jpn", "kor", "zho", "tha", "fra", "deu", "spa", "por", "ita", "rus"]
+    /// Only fonts that are on this Mac and have the letters of Vietnamese.
+    static let fonts: [String] = ["Helvetica Neue", "Arial", "Avenir Next", "Georgia", "Tahoma", "Times New Roman", "Verdana"].filter { name in
+        guard let font = NSFont(name: name, size: 12) else { return false }
+        return font.coveredCharacterSet.isSuperset(of: CharacterSet(charactersIn: "ệữặỗ"))
+    }
+}
+
+extension VideoQuality {
+    var title: LocalizedStringKey {
+        switch self { case .low: "Low"; case .standard: "Good"; case .high: "High"; case .best: "Best" }
+    }
+}
+
+/// A number typed in, taken when the field is left or Return is pressed.
+struct NumberField: View {
+    let value: Int
+    let range: ClosedRange<Int>
+    let unit: String
+    let commit: (Int) -> Void
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            TextField("", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 66)
+                .focused($isFocused)
+                .onSubmit(take)
+                .onChange(of: isFocused) { _, isFocused in if !isFocused { take() } }
+            Text(verbatim: unit).font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
+        }
+        .onAppear { text = String(value) }
+        .onChange(of: value) { _, new in text = String(new) }
+    }
+
+    private func take() {
+        guard let number = Int(text.filter(\.isNumber)) else { return text = String(value) }
+        let fitted = min(max(number, range.lowerBound), range.upperBound)
+        text = String(fitted)
+        if fitted != value { commit(fitted) }
+    }
+}
+
+extension View {
+    /// Sheets don't get the window's language.
+    func inAppLanguage() -> some View { environment(\.locale, AppLocale.selected.locale).themed() }
+}
+
+// MARK: - Command and log
+
+private struct LogSheet: View {
+    let job: ConversionJob
+    @Environment(\.dismiss) private var dismiss
+
+    private var text: String { (job.log.commands + [""] + job.log.lines).joined(separator: "\n") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Command and log").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.text)
+                Text(verbatim: job.source.lastPathComponent).foregroundStyle(Theme.secondaryText).lineLimit(1).truncationMode(.middle)
+            }
+            .padding(18)
+            ScrollView {
+                Text(verbatim: text).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Theme.text).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+            }
+            .background(Theme.card)
+            HStack {
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                }
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding(14)
+        }
+        .frame(width: 640, height: 440)
+        .background(Theme.window)
+    }
+}
