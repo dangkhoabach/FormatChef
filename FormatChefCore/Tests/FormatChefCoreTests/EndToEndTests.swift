@@ -176,6 +176,18 @@ struct EndToEndTests {
         #expect(abs((try await tools.inspect(result.file).duration ?? 0) - 10) < 0.1)
     }
 
+    @Test func theReasonIsNotWhatComesAfterIt() {
+        let lines = [
+            "Stream mapping:", "  Stream #0:0 -> #0:0 (h264 (native) -> hevc (hevc_videotoolbox))", "[hevc_videotoolbox @ 0x1] Error encoding frame: -12903",
+            "[vost#0:0/hevc_videotoolbox @ 0x2] Task finished with error: Generic error in an external library", "[vost#0:0/hevc_videotoolbox @ 0x2] Terminating thread with error: Generic error in an external library",
+            "[out#0/mp4 @ 0x3] video:625KiB audio:35KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 0.450256%", "frame=   90 fps= 30 q=-0.0 Lsize=     663KiB", "[aac @ 0x4] Qavg: 116.8", "Conversion failed!",
+        ]
+        #expect(ConversionFailure.from(errorLines: lines, status: 187) == .encoder(message: "[hevc_videotoolbox @ 0x1] Error encoding frame: -12903"))
+        // A crash.
+        #expect(ConversionFailure.from(errorLines: ["Stream mapping:", "frame=   90"], status: 11) == .encoder(message: "Stream mapping: (11)"))
+        #expect(ConversionFailure.from(errorLines: [], status: 9) == .encoder(message: "(9)"))
+    }
+
     @Test func brokenFilesFailWithAReason() async throws {
         let folder = try Folder()
         let noise = folder.file("noise.mp4"), text = folder.file("notes.txt"), empty = folder.file("empty.mkv"), list = folder.file("list.m3u8")

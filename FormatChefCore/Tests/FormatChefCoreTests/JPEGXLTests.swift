@@ -121,7 +121,7 @@ struct JPEGXLTests {
         var sizes: [Int64] = []
         for quality in [40, 80, 95] {
             let new = try await convert(file, ImageSettings(quality: quality)).file
-            sizes.append(try #require(try await tools.inspect(new).fileSize))
+            sizes.append(try await tools.inspect(new).fileSize)
         }
         #expect(sizes == sizes.sorted() && Set(sizes).count == 3)
     }

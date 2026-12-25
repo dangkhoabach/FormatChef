@@ -24,14 +24,18 @@ public enum ConversionFailure: Error, Hashable, Sendable {
     /// One of the bundled programs is not there.
     case toolMissing
 
-    /// Reads the reason out of what ffmpeg wrote before it gave up.
-    static func from(errorLines: [String]) -> ConversionFailure {
+    /// Reads the reason out of what ffmpeg, or another of the programs, wrote before it gave up.
+    static func from(errorLines: [String], status: Int32) -> ConversionFailure {
         let text = errorLines.joined(separator: "\n")
         if text.contains("No space left on device") { return .diskFull }
         if text.contains("Invalid data found when processing input"), !text.contains("Stream mapping") { return .unreadable }
-        // The very last line only says that it failed, or how far it got.
-        return .encoder(message: errorLines.last { line in
-            !line.trimmingCharacters(in: .whitespaces).isEmpty && line != "Conversion failed!" && !line.hasPrefix("size=") && !line.hasPrefix("frame=")
-        } ?? "")
+        // What comes after the reason: that it failed, which parts of ffmpeg stopped for it, how far it got, and what was written until then.
+        let afterwards = ["Conversion failed!", "Task finished with error", "Terminating thread with", "muxing overhead", "Qavg:"]
+        let reason = errorLines.last { line in
+            !line.allSatisfy(\.isWhitespace) && !line.hasPrefix("size=") && !line.hasPrefix("frame=") && !afterwards.contains(where: line.contains)
+        } ?? ""
+        // One that crashed has no reason to tell: its number says more than what it was doing at the time.
+        let isTold = reason.contains(/error|fail|invalid|unable|unknown|unsupported|can(no|')t|could ?n[o']t|not |no such/.ignoresCase())
+        return .encoder(message: isTold ? reason : [reason, "(\(status))"].filter { !$0.isEmpty }.joined(separator: " "))
     }
 }

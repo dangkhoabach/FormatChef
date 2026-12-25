@@ -254,7 +254,7 @@ public final class Converter: @unchecked Sendable {
             if !exit.succeeded { log.lines += exit.errorLines }
         }
         if Task.isCancelled { throw ConversionFailure.cancelled }
-        guard exit.succeeded else { throw ConversionFailure.from(errorLines: exit.errorLines) }
+        guard exit.succeeded else { throw ConversionFailure.from(errorLines: exit.errorLines, status: exit.status) }
         return exit.errorLines
     }
 
