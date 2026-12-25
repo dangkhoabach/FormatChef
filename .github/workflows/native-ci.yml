@@ -38,10 +38,11 @@ jobs:
           xcodebuild -version
 
       # Built from pinned sources and kept out of git. It takes a while,
-      # so the result is cached by the hash of what decides it.
+      # so the result is cached by the hash of what decides it,
+      # and kept before the tests: a failing test doesn't cost the build again.
       - name: Cache ffmpeg
         id: ffmpeg-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: vendor/binaries
           key: ffmpeg-${{ runner.os }}-${{ hashFiles('scripts/media-pins.sh', 'scripts/build-ffmpeg.sh') }}
@@ -50,6 +51,13 @@ jobs:
         if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: scripts/build-ffmpeg.sh
 
+      - name: Keep ffmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: vendor/binaries
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+
       - name: Test FormatChefCore (headless package)
         working-directory: FormatChefCore
         run: swift test
@@ -57,9 +65,11 @@ jobs:
       # Local.xcconfig is gitignored (per-machine signing identity); the
       # example is ad-hoc, which is all a compile check needs.
       - name: Create Local.xcconfig
+        if: ${{ !cancelled() }}
         run: cp Local.xcconfig.example Local.xcconfig
 
       - name: Build FormatChefApp
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -project FormatChef.xcodeproj -scheme FormatChefApp -configuration Debug build \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO

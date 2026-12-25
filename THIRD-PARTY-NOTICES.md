@@ -47,7 +47,7 @@ WebP pictures. BSD 3-Clause, below.
 
 ## Sparkle
 
-[Sparkle 2.10.0](https://github.com/sparkle-project/Sparkle) updates the app.
+[Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle) updates the app.
 MIT License, with the licences of the parts it includes, below.
 
 ## Licence of dav1d

@@ -20,7 +20,7 @@ and put its name in `Local.xcconfig`. The Team ID stays the same, and `release.s
    `SUPublicEDKey` in `FormatChefApp/Info.plist` is its public half. Only if it ever has to be
    regenerated (the first `release.sh` run downloads the tools):
    ```bash
-   .sparkle-tools/2.10.0/bin/generate_keys --account formatchef
+   .sparkle-tools/2.11.1/bin/generate_keys --account formatchef
    ```
    `--account` is required: without it the tools fall back to the default account and sign with
    another app's key. A new key pair means every installed copy rejects the next update.

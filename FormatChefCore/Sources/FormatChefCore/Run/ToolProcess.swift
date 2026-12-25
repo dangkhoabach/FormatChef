@@ -52,8 +52,8 @@ public final class ToolProcess: @unchecked Sendable {
             throw error
         }
         if lock.withLock({ isPaused }) { signal(SIGSTOP) }
-        let exit = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Exit, Never>) in
                 lock.lock()
                 if let exit {
                     lock.unlock()
@@ -66,7 +66,6 @@ public final class ToolProcess: @unchecked Sendable {
         } onCancel: {
             stop()
         }
-        return exit
     }
 
     /// Before it runs, too: it stops as soon as it has started.
