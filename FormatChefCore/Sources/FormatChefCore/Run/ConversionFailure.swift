@@ -27,7 +27,9 @@ public enum ConversionFailure: Error, Hashable, Sendable {
         let text = errorLines.joined(separator: "\n")
         if text.contains("No space left on device") { return .diskFull }
         if text.contains("Invalid data found when processing input"), !text.contains("Stream mapping") { return .unreadable }
-        // The very last line only says that it failed.
-        return .encoder(message: errorLines.last { !$0.trimmingCharacters(in: .whitespaces).isEmpty && $0 != "Conversion failed!" } ?? "")
+        // The very last line only says that it failed, or how far it got.
+        return .encoder(message: errorLines.last { line in
+            !line.trimmingCharacters(in: .whitespaces).isEmpty && line != "Conversion failed!" && !line.hasPrefix("size=") && !line.hasPrefix("frame=")
+        } ?? "")
     }
 }

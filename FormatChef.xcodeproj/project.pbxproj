@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		8F2140FAF7CF55A07D76737A /* FormatChefCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5F15FE538683137375C70C19 /* FormatChefCore */; };
 		B063CB0B1C91E070819A3680 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = FFCBBFDAB609D3975138F546 /* Sparkle */; };
+		5284F65D5AB6CD7CFE77FB78 /* FormatChefAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2B23793C5B30D9E365FC3A88 /* FormatChefAction.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -19,12 +20,34 @@
 			remoteGlobalIDString = 08A19982298D18DB1AFE1FC2;
 			remoteInfo = FormatChefApp;
 		};
+		87121A060155A703C1625B97 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 14B4F6E69CD15B1EC449C2AD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FC8D2C7B4BE753597EBF055C;
+			remoteInfo = FormatChefAction;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AB9D08A095C5EC4917C5085B /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5284F65D5AB6CD7CFE77FB78 /* FormatChefAction.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		407B4CB55DBE6B10BD026EF3 /* FormatChefAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FormatChefAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F997640D6DF7F459C8B97BAB /* FormatChef.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FormatChef.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CEC547D001F846BAC662EC33 /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig; sourceTree = "<group>"; };
+		2B23793C5B30D9E365FC3A88 /* FormatChefAction.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FormatChefAction.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -34,6 +57,13 @@
 				Info.plist,
 			);
 			target = 08A19982298D18DB1AFE1FC2 /* FormatChefApp */;
+		};
+		790A695781C55CCF5382448E /* Exceptions for "FormatChefAction" folder in "FormatChefAction" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = FC8D2C7B4BE753597EBF055C /* FormatChefAction */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -49,6 +79,14 @@
 		79BD88C478604E8BB67EF84A /* FormatChefAppTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = FormatChefAppTests;
+			sourceTree = "<group>";
+		};
+		8BEB12C1980BBF6C3ED98E3E /* FormatChefAction */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				790A695781C55CCF5382448E /* Exceptions for "FormatChefAction" folder in "FormatChefAction" target */,
+			);
+			path = FormatChefAction;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -70,6 +108,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F0F1AAC59D26CBBB3FA56879 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -78,6 +123,7 @@
 			children = (
 				CEC547D001F846BAC662EC33 /* Local.xcconfig */,
 				B83443787201C7E73A6E42FE /* FormatChefApp */,
+				8BEB12C1980BBF6C3ED98E3E /* FormatChefAction */,
 				79BD88C478604E8BB67EF84A /* FormatChefAppTests */,
 				F6EA0BF6A256D4E6E25BFC05 /* Products */,
 			);
@@ -87,6 +133,7 @@
 			isa = PBXGroup;
 			children = (
 				F997640D6DF7F459C8B97BAB /* FormatChef.app */,
+				2B23793C5B30D9E365FC3A88 /* FormatChefAction.appex */,
 				407B4CB55DBE6B10BD026EF3 /* FormatChefAppTests.xctest */,
 			);
 			name = Products;
@@ -126,10 +173,12 @@
 				068C072F28DD4E4E00D718FA /* Frameworks */,
 				77228153ADEB3AE36C239E28 /* Resources */,
 				BB4D208A7471D9172DB16271 /* Bundle ffmpeg and ffprobe */,
+				AB9D08A095C5EC4917C5085B /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				42BD88E348492738D8C985C4 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B83443787201C7E73A6E42FE /* FormatChefApp */,
@@ -142,6 +191,28 @@
 			productName = FormatChefApp;
 			productReference = F997640D6DF7F459C8B97BAB /* FormatChef.app */;
 			productType = "com.apple.product-type.application";
+		};
+		FC8D2C7B4BE753597EBF055C /* FormatChefAction */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D7E93BAD944F75C38011700E /* Build configuration list for PBXNativeTarget "FormatChefAction" */;
+			buildPhases = (
+				EC00F5414A2C48F7B2151A48 /* Sources */,
+				F0F1AAC59D26CBBB3FA56879 /* Frameworks */,
+				68A5734237969E52EFFC4CCA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				8BEB12C1980BBF6C3ED98E3E /* FormatChefAction */,
+			);
+			name = FormatChefAction;
+			packageProductDependencies = (
+			);
+			productName = FormatChefAction;
+			productReference = 2B23793C5B30D9E365FC3A88 /* FormatChefAction.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -173,6 +244,7 @@
 			projectRoot = "";
 			targets = (
 				08A19982298D18DB1AFE1FC2 /* FormatChefApp */,
+				FC8D2C7B4BE753597EBF055C /* FormatChefAction */,
 				83450EF6A61F136EDBE6E1CD /* FormatChefAppTests */,
 			);
 		};
@@ -187,6 +259,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		77228153ADEB3AE36C239E28 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		68A5734237969E52EFFC4CCA /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -233,6 +312,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EC00F5414A2C48F7B2151A48 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -240,6 +326,11 @@
 			isa = PBXTargetDependency;
 			target = 08A19982298D18DB1AFE1FC2 /* FormatChefApp */;
 			targetProxy = 81253CD202FB3F783CB6DF82 /* PBXContainerItemProxy */;
+		};
+		42BD88E348492738D8C985C4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FC8D2C7B4BE753597EBF055C /* FormatChefAction */;
+			targetProxy = 87121A060155A703C1625B97 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -356,6 +447,40 @@
 			};
 			name = Debug;
 		};
+		74BDA14B131B314C4316CCB0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = FormatChefAction/FormatChefAction.entitlements;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = FormatChefAction/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.dangkhoabach.formatchef.action;
+				PRODUCT_NAME = FormatChefAction;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		E3D6D28C91CBFE4A36D1AD18 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = FormatChefAction/FormatChefAction.entitlements;
+				INFOPLIST_FILE = FormatChefAction/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.dangkhoabach.formatchef.debug.action;
+				PRODUCT_NAME = FormatChefAction;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -382,6 +507,15 @@
 			buildConfigurations = (
 				F447084426B3BC02D8041439 /* Debug */,
 				58155BA27A79FC239E7F9ECC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D7E93BAD944F75C38011700E /* Build configuration list for PBXNativeTarget "FormatChefAction" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E3D6D28C91CBFE4A36D1AD18 /* Debug */,
+				74BDA14B131B314C4316CCB0 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

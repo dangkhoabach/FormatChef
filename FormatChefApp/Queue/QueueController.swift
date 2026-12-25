@@ -21,7 +21,9 @@ final class QueueController {
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private let presets: PresetStore
 
-    init(settings: SettingsStore = .shared, presets: PresetStore = .shared, tools: MediaTools = AppPaths.tools, temporaryFiles: URL = AppPaths.temporaryFiles) {
+    @ObservationIgnored let store: QueueStore
+
+    init(settings: SettingsStore = .shared, presets: PresetStore = .shared, tools: MediaTools = AppPaths.tools, temporaryFiles: URL = AppPaths.temporaryFiles, saved: URL = AppPaths.queue) {
         self.settings = settings
         self.presets = presets
         let list = TemporaryFiles(list: temporaryFiles)
@@ -29,7 +31,9 @@ final class QueueController {
         tools.endOrphans()
         list.removeLeftovers()
         queue = ConversionQueue(tools: tools, temporaryFiles: list)
+        store = QueueStore(file: saved, queue: queue)
         queue.onFinished = { [weak self] in self?.finished() }
+        queue.onStartedByItself = { [weak self] in self?.updateActivity() }
     }
 
     // MARK: - Files
@@ -37,7 +41,7 @@ final class QueueController {
     func add(_ dropped: [URL]) {
         // A finished file let go over its own window.
         if let dragged, case .done(let result) = dragged.state, dropped.contains(where: { $0.standardizedFileURL == result.file.standardizedFileURL }) { return }
-        for kind in MediaKind.allCases { queue.presets[kind] = preset(for: kind) }
+        useSettings()
         // One after the other, so that the list has the order they came in: reading a large folder takes a while.
         intake = Task { [before = intake] in
             await before?.value
@@ -45,6 +49,47 @@ final class QueueController {
             let added = queue.add(files)
             if selection.isEmpty, let first = added.first { selection = [first.id] }
         }
+    }
+
+    func addFromQuickAction(_ files: [URL]) {
+        intake = Task { [before = intake] in
+            await before?.value
+            let files = await Task.detached { FileIntake.files(from: files) }.value
+            convert(files, origin: .quickAction)
+        }
+    }
+
+    /// Files nobody opened the window for: from Finder's Quick Action, a watched folder or Shortcuts. They start by themselves.
+    @discardableResult
+    func convert(_ files: [URL], preset: Preset? = nil, folder: URL? = nil, origin: ConversionJob.Origin) -> [ConversionJob] {
+        useSettings()
+        return queue.add(files, preset: preset, folder: folder, origin: origin)
+    }
+
+    /// Converts the files and gives the new ones, in the same order. For Shortcuts, which takes them from there: they leave the list again.
+    func results(of files: [URL], preset: Preset?, in folder: URL) async throws -> [URL] {
+        let jobs = convert(files, preset: preset, folder: folder, origin: .shortcut)
+        defer { remove(Set(jobs.map(\.id))) }
+        while jobs.contains(where: { !$0.hasEnded }) { try await Task.sleep(for: .milliseconds(200)) }
+        return try jobs.map { job in
+            switch job.state {
+            case .done(let result): return result.file
+            case .failed(let failure), .unusable(let failure): throw IntentFailure.file(name: job.name, reason: Words.reason(failure))
+            case .ready: throw IntentFailure.file(name: job.name, reason: Words.misfit(job))
+            default: throw IntentFailure.file(name: job.name, reason: Words.reason(.cancelled))
+            }
+        }
+    }
+
+    /// Whether the file is one that came out of the list.
+    func made(_ file: URL) -> Bool {
+        let path = file.resolvingSymlinksInPath().path
+        return queue.jobs.contains { if case .done(let result) = $0.state { result.file.resolvingSymlinksInPath().path == path } else { false } }
+    }
+
+    private func useSettings() {
+        queue.folder = settings.folder
+        for kind in MediaKind.allCases { queue.presets[kind] = preset(for: kind) }
     }
 
     func chooseFiles() {
@@ -102,6 +147,17 @@ final class QueueController {
         selection.formIntersection(queue.jobs.map(\.id))
     }
 
+    // MARK: - Several files as one
+
+    func join(_ ids: Set<UUID>) {
+        if let joined = queue.join(ids) { selection = [joined.id] }
+    }
+
+    func separate(_ id: UUID) {
+        let parts = queue.separate(id)
+        if !parts.isEmpty { selection = Set(parts.map(\.id)) }
+    }
+
     // MARK: - Presets
 
     func preset(for kind: MediaKind) -> Preset {
@@ -138,6 +194,8 @@ final class QueueController {
 
     private func finished() {
         updateActivity()
+        // Nobody is looking at the window: a Quick Action that came to nothing would go unnoticed.
+        if queue.jobs.contains(where: { if case .failed = $0.state { $0.origin == .quickAction } else { false } }), !AppPaths.isTestHost { WindowPresenter.show(.failed) }
         guard settings.settings.notifies else { return }
         let jobs = queue.jobs
         let done = jobs.count { if case .done = $0.state { true } else { false } }

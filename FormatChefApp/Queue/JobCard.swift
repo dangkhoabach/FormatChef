@@ -14,12 +14,12 @@ struct JobCard: View {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: job.source.lastPathComponent)
+                        Text(verbatim: job.name)
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.text)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .help(Text(verbatim: job.source.path))
+                            .help(Text(verbatim: (job.isJoined ? job.options.joined.map(\.source.path) : [job.source.path]).joined(separator: "\n")))
                         details
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -38,12 +38,12 @@ struct JobCard: View {
     @ViewBuilder
     private var details: some View {
         if let info = job.info {
-            Text(verbatim: Words.summary(info, of: job.source))
+            Text(verbatim: Words.summary(job, info))
                 .font(.system(size: 12))
                 .monospacedDigit()
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
-                .help(Text(verbatim: Words.summary(info, of: job.source)))
+                .help(Text(verbatim: Words.summary(job, info)))
         } else if job.state == .reading {
             SkeletonBlock(width: 210, height: 9).frame(height: 15).skeleton()
         }
@@ -126,7 +126,9 @@ struct JobStatus: View {
         switch job.state {
         case .running:
             VStack(alignment: .trailing, spacing: 1) {
-                if case .trying = job.progress.stage {
+                if job.progress.stage == .measuring {
+                    Text("Listening").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                } else if case .trying = job.progress.stage {
                     Text("Trying sizes").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
                 } else {
                     Text(verbatim: Words.percent(job.progress.fraction)).font(.system(size: 14.5, weight: .bold)).foregroundStyle(Theme.text)

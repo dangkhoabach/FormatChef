@@ -29,6 +29,7 @@ struct ContentView: View {
                 switch navigation.sidebarSelection {
                 case .builtIn: BuiltInPresetsPage()
                 case .own: OwnPresetsPage()
+                case .folders: WatchedFoldersPage()
                 case .settings: SettingsView()
                 default: QueuePage(section: navigation.sidebarSelection)
                 }
@@ -75,7 +76,11 @@ struct ContentView: View {
 
     @ViewBuilder
     private func figure(_ section: SidebarSection) -> some View {
-        let count = section == .own ? PresetStore.shared.own.count : section.isQueue ? queue.jobs.count(where: section.shows) : 0
+        let count = switch section {
+        case .own: PresetStore.shared.own.count
+        case .folders: WatchedFolders.shared.folders.count(where: \.isOn)
+        default: section.isQueue ? queue.jobs.count(where: section.shows) : 0
+        }
         if count > 0 {
             Text(count, format: .number)
                 .font(.caption.weight(section == .failed || section == .working ? .semibold : .regular))

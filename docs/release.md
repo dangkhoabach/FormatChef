@@ -57,7 +57,7 @@ and settings of their own, so the app tests never touch it.
 ```
 
 It prompts for the version (Enter keeps the current one) and writes it into
-`CFBundleShortVersionString` and `CFBundleVersion`. Then it runs: ffmpeg → `swift test` (Core) →
+`CFBundleShortVersionString` and `CFBundleVersion` of the app and of its Quick Action. Then it runs: ffmpeg → `swift test` (Core) →
 app tests → Release build (universal, temporary DerivedData) → checks of the signatures, Hardened
 Runtime, Team ID, entitlements, notices and architectures → one copy per chip (`ditto --arch`,
 signed again because the bundled programs were thinned) → a DMG and a Sparkle signature for each →
@@ -65,7 +65,7 @@ the archive of sources. Output lands in `release-output/<version>/` (gitignored)
 universal `.app` for `scripts/install-local.sh`.
 
 The version must be `MAJOR.MINOR.PATCH` and not lower than the current one, since Sparkle never
-offers a lower one. If anything fails after the version was written, `Info.plist` is restored.
+offers a lower one. If anything fails after the version was written, both `Info.plist` files are restored.
 Commit the version change afterwards and tag that commit.
 
 The Intel copy can only be tried under Rosetta on an Apple silicon Mac:
@@ -83,6 +83,10 @@ files, not how fast or how well the video encoder of an Intel Mac works. Say so 
 - Entitlements: `app-sandbox` false and `cs.disable-library-validation` true, nothing else. The
   sandbox would not let the app write a new file beside the original. Library validation is lifted
   so that a build signed ad-hoc can still load Sparkle.
+- **`FormatChefAction`** is Finder's Quick Action, an extension inside the app. macOS runs it only in
+  the sandbox, so it has entitlements of its own and converts nothing: it hands the files to the app
+  it is in. To try a Debug build of it, register the copy:
+  `pluginkit -a <app>/Contents/PlugIns/FormatChefAction.appex`, and `pluginkit -r` when done.
 - `ENABLE_USER_SCRIPT_SANDBOXING = NO`: the build phase that copies ffmpeg and ffprobe into the
   app also signs them, which the sandbox of build scripts does not allow.
 - **Sparkle and libwebp are pinned to exact versions**, and `Package.resolved` is committed.

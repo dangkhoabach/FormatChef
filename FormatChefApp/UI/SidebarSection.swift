@@ -1,14 +1,14 @@
 import FormatChefCore
 import SwiftUI
 
-/// The sidebar: the list of files, whole or in part, and the presets. Settings is pinned at the bottom.
+/// The sidebar: the list of files, whole or in part, the presets, and the folders it watches. Settings is pinned at the bottom.
 enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
-    case all, working, finished, failed, builtIn, own, settings
+    case all, working, finished, failed, builtIn, own, folders, settings
 
     var id: Self { self }
 
     static var groups: [(title: LocalizedStringKey, sections: [SidebarSection])] {
-        [("Queue", [.all, .working, .finished, .failed]), ("Presets", [.builtIn, .own])]
+        [("Queue", [.all, .working, .finished, .failed]), ("Presets", [.builtIn, .own]), ("Automatic", [.folders])]
     }
 
     var isQueue: Bool { [.all, .working, .finished, .failed].contains(self) }
@@ -21,6 +21,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         case .failed: "Failed"
         case .builtIn: "Built in"
         case .own: "Yours"
+        case .folders: "Watched folders"
         case .settings: "Settings"
         }
     }
@@ -33,6 +34,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         case .failed: "exclamationmark.triangle"
         case .builtIn: "star"
         case .own: "person"
+        case .folders: "folder.badge.gearshape"
         case .settings: "gearshape"
         }
     }

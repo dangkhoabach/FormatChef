@@ -21,7 +21,7 @@ public struct PixelSize: Hashable, Codable, Sendable {
     public var pixels: Int { width * height }
 }
 
-public struct VideoStream: Hashable, Sendable {
+public struct VideoStream: Hashable, Codable, Sendable {
     /// ffmpeg's number of the stream in the file.
     public var index: Int
     public var codec: String
@@ -58,7 +58,7 @@ public struct VideoStream: Hashable, Sendable {
     public var isHDR: Bool { colorTransfer == "smpte2084" || colorTransfer == "arib-std-b67" }
 }
 
-public struct AudioStream: Hashable, Sendable, Identifiable {
+public struct AudioStream: Hashable, Codable, Sendable, Identifiable {
     public var index: Int
     public var codec: String
     public var channels: Int
@@ -85,7 +85,7 @@ public struct AudioStream: Hashable, Sendable, Identifiable {
     public var id: Int { index }
 }
 
-public struct SubtitleStream: Hashable, Sendable {
+public struct SubtitleStream: Hashable, Codable, Sendable {
     public var index: Int
     public var codec: String
     public var language: String?
@@ -101,7 +101,7 @@ public struct SubtitleStream: Hashable, Sendable {
 }
 
 /// What FormatChef knows about a file before converting it.
-public struct MediaInfo: Hashable, Sendable {
+public struct MediaInfo: Hashable, Codable, Sendable {
     public var kind: MediaKind
     /// Short name of the container or picture format, as shown: "MKV", "HEIC".
     public var formatName: String
@@ -133,5 +133,45 @@ public struct MediaInfo: Hashable, Sendable {
         self.audio = audio
         self.subtitles = subtitles
         self.imageSize = imageSize
+    }
+}
+
+extension MediaInfo {
+    /// What several files are as one: as long as all of them, with the picture and the sound of the first.
+    static func joined(_ parts: [JoinedPart]) -> MediaInfo {
+        var info = parts[0].info
+        info.fileSize = parts.reduce(0) { $0 + $1.fileShare }
+        info.duration = parts.reduce(0) { $0 + $1.duration }
+        info.startTime = 0
+        info.coverIndex = nil
+        info.subtitles = []
+        if let video = info.video, let crop = parts[0].crop { info.video?.size = crop.size(in: video.size) }
+        info.video?.rotation = 0
+        info.video?.isInterlaced = false
+        info.video?.hasSquarePixels = true
+        info.video?.frameRate = parts.compactMap(\.info.video?.frameRate).max() ?? 30
+        // HDR beside ordinary colour becomes ordinary colour.
+        if Set(parts.map { $0.info.video?.colorTransfer }).count > 1 {
+            info.video?.colorTransfer = nil
+            info.video?.bitDepth = 8
+        }
+        let tracks = parts.compactMap(\.info.audio.first)
+        info.audio = tracks.first.map { first in
+            var track = first
+            // More than stereo only where all of them have it.
+            track.channels = Set(tracks.map(\.channels)) == [first.channels] && [1, 6, 8].contains(first.channels) ? first.channels : 2
+            track.language = nil
+            track.title = nil
+            return [track]
+        } ?? []
+        return info
+    }
+}
+
+private extension JoinedPart {
+    /// Of the file's bytes, as many as belong to what is taken from it.
+    var fileShare: Int64 {
+        guard cut != nil, let whole = info.duration, whole > 0 else { return info.fileSize }
+        return Int64(Double(info.fileSize) * min(1, duration / whole))
     }
 }

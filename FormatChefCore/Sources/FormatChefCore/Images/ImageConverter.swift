@@ -48,18 +48,27 @@ public enum ImageConverter {
     }
 
     @discardableResult
-    public static func convert(_ file: URL, to output: URL, format: OutputFormat, settings: ImageSettings) throws -> PixelSize {
+    public static func convert(_ file: URL, to output: URL, format: OutputFormat, settings: ImageSettings, crop: CropArea? = nil) throws -> PixelSize {
         // Each picture's memory goes when it is done, not when the thread gets round to it.
         try autoreleasepool {
             guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let size = size(of: source) else { throw ConversionFailure.unreadable }
             let index = CGImageSourceGetPrimaryImageIndex(source)
-            let wanted = outputSize(of: size, resize: settings.resize)
+            let part = crop?.size(in: size) ?? size
+            let wanted = outputSize(of: part, resize: settings.resize)
+            // The whole picture, as large as it takes for the part to come out right.
+            let whole = crop == nil ? wanted.longSide : Int((Double(size.longSide) * Double(wanted.longSide) / Double(part.longSide)).rounded())
             // Drawn upright, so the orientation tag is left out below.
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: wanted.longSide, kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: whole, kCGImageSourceShouldCacheImmediately: true,
             ]
             guard var image = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { throw ConversionFailure.unreadable }
+            if let crop {
+                let room = PixelSize(image.width, image.height), size = crop.size(in: room)
+                let corner = CGPoint(x: (crop.x * Double(room.width)).rounded(), y: (crop.y * Double(room.height)).rounded())
+                guard let cut = image.cropping(to: CGRect(origin: corner, size: CGSize(width: size.width, height: size.height))) else { throw ConversionFailure.unreadable }
+                image = cut
+            }
             if format == .jpeg, hasAlpha(image) { image = try onWhite(image) }
 
             if format == .webp {

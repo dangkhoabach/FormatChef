@@ -38,9 +38,9 @@ public enum CommandPlanner {
 
     public static func plan(
         source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(),
-        chip: EncoderChip = .current, attempt: Attempt? = nil
+        chip: EncoderChip = .current, attempt: Attempt? = nil, loudness: [SoundSource: Loudness] = [:]
     ) throws -> CommandPlan {
-        var command = Command(source: source, info: info, settings: settings, options: options, chip: chip, attempt: attempt)
+        var command = Command(source: source, info: info, settings: settings, options: options, chip: chip, attempt: attempt, loudness: loudness)
         return try command.build()
     }
 
@@ -49,19 +49,73 @@ public enum CommandPlanner {
         source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(),
         at start: Double, duration: Double, chip: EncoderChip = .current, attempt: Attempt? = nil
     ) throws -> CommandPlan {
-        var options = options
+        var source = source, options = options, start = start
+        var info = info, settings = settings
+        // Of several files, the one that is on at that moment, at the size all of them get.
+        if let last = options.joined.last {
+            var part = last, passed = 0.0
+            for next in options.joined {
+                part = next
+                if start < passed + next.duration { break }
+                passed += next.duration
+            }
+            settings.video.maxShortSide = [settings.video.maxShortSide, info.video?.size.shortSide].compactMap { $0 }.min()
+            (source, info, start) = (part.source, part.info, (part.cut?.start ?? 0) + min(start - passed, max(0, part.duration - duration)))
+            options.joined = []
+            options.crop = part.crop
+        }
         options.audio = .none
         options.cut = TimeRangeCut(start: start, end: start + duration, mode: .exact)
         if case .track = options.subtitles?.mode { options.subtitles = nil }
-        var settings = settings
         // What would be kept as it is needs no sample; what is sampled must be encoded.
         settings.video.keepsMatchingVideo = false
-        var info = info
         info.subtitles = []
         return try plan(source: source, info: info, settings: settings, options: options, chip: chip, attempt: attempt)
     }
 
     public static func burnedSubtitleName(for file: URL) -> String { "subtitles." + file.pathExtension.lowercased() }
+
+    // MARK: - Speed and sound
+
+    /// Times the speed of the original. What is copied as it is, and a picture that doesn't move, keeps its own.
+    public static func speed(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Double {
+        guard settings.format.family != .image, !keepsVideo(info, settings: settings, options: options) else { return 1 }
+        return settings.speed ?? 1
+    }
+
+    /// Seconds the new file will last.
+    public static func duration(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Double? {
+        (options.cut?.duration ?? info.duration).map { $0 / speed(info, settings: settings, options: options) }
+    }
+
+    /// What has to be listened to first, to bring it to the loudness asked for.
+    static func soundsToMeasure(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> [SoundSource] {
+        guard settings.audio.loudness != nil, [.video, .audio].contains(settings.format.family) else { return [] }
+        let isVideo = settings.format.family == .video
+        if case .replace(let file) = options.audio, isVideo { return [replacing(file)] }
+        if options.audio == .none, isVideo { return [] }
+        if !options.joined.isEmpty { return options.joined.compactMap { part in part.info.audio.first.map { joined($0, of: part) } } }
+        let tracks: [AudioStream] = switch options.audio {
+        case .track(let index): info.audio.filter { $0.index == index }
+        default: isVideo ? info.audio : Array(info.audio.prefix(1))
+        }
+        return tracks.map { sound($0, of: source, settings: settings, cut: options.cut) }
+    }
+
+    static func sound(_ track: AudioStream, of source: URL, settings: ConversionSettings, cut: TimeRangeCut?, attempt: Attempt? = nil) -> SoundSource {
+        let most = mostChannels(settings, attempt: attempt)
+        return SoundSource(file: source, stream: track.index, cut: cut, channels: track.channels > most ? most : nil)
+    }
+
+    static func replacing(_ file: URL) -> SoundSource { SoundSource(file: file, stream: nil, cut: nil, channels: nil) }
+    static func joined(_ track: AudioStream, of part: JoinedPart) -> SoundSource { SoundSource(file: part.source, stream: track.index, cut: part.cut, channels: nil) }
+
+    /// MP3 has no more than stereo, and a file under a size has no room for more.
+    static func mostChannels(_ settings: ConversionSettings, attempt: Attempt?) -> Int {
+        min(settings.audio.channels ?? .max, settings.format == .mp3 || attempt != nil ? 2 : .max)
+    }
+
+    static func mixed(to channels: Int) -> String { "aformat=channel_layouts=\(channels == 1 ? "mono" : "stereo")" }
 
     // MARK: - The picture
 
@@ -81,11 +135,11 @@ public enum CommandPlanner {
 
     /// Whether the picture can go in as it is: asked for, or already all that the settings want.
     public static func keepsVideo(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Bool {
-        guard let video = info.video, settings.format.family == .video else { return false }
+        guard let video = info.video, settings.format.family == .video, options.joined.isEmpty else { return false }
         let wanted = settings.video
         if wanted.codec == .copy || options.cut?.mode == .fast { return true }
         if case .burned = options.subtitles?.mode { return false }
-        guard wanted.keepsMatchingVideo, case .quality = wanted.rate, options.cut == nil, wanted.rotation == 0,
+        guard wanted.keepsMatchingVideo, case .quality = wanted.rate, options.cut == nil, options.crop == nil, settings.speed ?? 1 == 1, wanted.rotation == 0,
               settings.format.holdsVideo(video.codec), video.codec == ffmpegName(wanted.codec),
               ["yuv420p", "yuvj420p"].contains(video.pixelFormat), !video.isInterlaced, !video.isHDR, video.hasSquarePixels
         else { return false }
@@ -110,28 +164,40 @@ private struct Command {
     let options: FileOptions
     let chip: EncoderChip
     let attempt: CommandPlanner.Attempt?
+    let loudness: [SoundSource: Loudness]
+    private let speed: Double
+    private let duration: Double?
 
     private var inputs: [String] = []
     private var inputCount = 0
     private var output: [String] = []
+    /// Chains of filters that put several files together, or a moving picture and its colours.
+    private var graph: [String] = []
     private var needsGraphics = false
     private var frameRate: Double?
     private var burned: URL?
 
-    init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions, chip: EncoderChip, attempt: CommandPlanner.Attempt?) {
+    init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions, chip: EncoderChip, attempt: CommandPlanner.Attempt?, loudness: [SoundSource: Loudness]) {
         self.source = source
         self.info = info
         self.settings = settings
         self.options = options
         self.chip = chip
         self.attempt = attempt
+        self.loudness = loudness
+        speed = CommandPlanner.speed(info, settings: settings, options: options)
+        duration = CommandPlanner.duration(info, settings: settings, options: options)
     }
 
     private var format: OutputFormat { settings.format }
-    private var duration: Double? { options.cut?.duration ?? info.duration }
+    private var isJoined: Bool { !options.joined.isEmpty }
 
     mutating func build() throws -> CommandPlan {
-        addInput(source, start: options.cut?.start)
+        if isJoined {
+            for part in options.joined { addInput(part.source, start: part.cut?.start, duration: part.cut?.duration) }
+        } else {
+            addInput(source, start: options.cut?.start, duration: options.cut?.duration)
+        }
         var size: PixelSize?
         var copies = false
         switch format.family {
@@ -151,47 +217,107 @@ private struct Command {
             throw ConversionFailure.noVideo
         }
         if format.isMP4Family { output += ["-movflags", "+faststart"] }
+        // Chapters keep the times of the original.
+        if isJoined || speed != 1 { output += ["-map_chapters", "-1"] }
 
         var arguments = ["-nostdin", "-hide_banner", "-y"]
         if needsGraphics { arguments += ["-init_hw_device", "videotoolbox=gpu", "-filter_hw_device", "gpu"] }
-        arguments += inputs + output + ["-nostats", "-progress", "pipe:1", "-f", format.muxer]
+        arguments += inputs + (graph.isEmpty ? [] : ["-filter_complex", graph.joined(separator: ";")]) + output + ["-nostats", "-progress", "pipe:1", "-f", format.muxer]
         return CommandPlan(
             arguments: arguments, encodesVideo: size != nil && !copies, copiesVideo: copies,
             duration: duration, outputSize: size, frameRate: frameRate, burnedSubtitles: burned
         )
     }
 
-    private mutating func addInput(_ file: URL, start: Double?) {
+    private mutating func addInput(_ file: URL, start: Double?, duration: Double?) {
         if let start { inputs += ["-ss", CommandPlanner.seconds(start)] }
-        if let cut = options.cut { inputs += ["-t", CommandPlanner.seconds(cut.duration)] }
+        if let duration { inputs += ["-t", CommandPlanner.seconds(duration)] }
         // Files only, and time stamps for the containers (AVI) that leave them out.
         inputs += ["-protocol_whitelist", "file,pipe,fd", "-fflags", "+genpts", "-i", file.path]
         inputCount += 1
     }
 
+    // MARK: Several files as one
+
+    /// Puts the files after each other: each picture fitted into the first one's size on black, each sound at its loudness,
+    /// silence where a file has none.
+    private mutating func join(size: PixelSize?, frameRate: Double, toSDR: Bool, withSound: Bool) {
+        var pads = ""
+        let track = info.audio.first
+        let layout = switch track?.channels { case 1: "mono"; case 6: "5.1"; case 8: "7.1"; default: "stereo" }
+        let sampleRate = track?.sampleRate ?? 48_000
+        for (number, part) in options.joined.enumerated() {
+            if let size, let video = part.info.video {
+                var filters = video.isInterlaced ? ["bwdif=mode=send_frame"] : []
+                filters.append("fps=\(Self.rate(frameRate))")
+                if let crop = part.crop { filters.append(Self.crop(crop)) }
+                let shape = part.crop?.size(in: video.size) ?? video.size
+                // Square pixels first: the fitting counts them.
+                if !video.hasSquarePixels { filters.append("scale=\(shape.width):\(shape.height)") }
+                filters += [
+                    "scale=\(size.width):\(size.height):force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos",
+                    "pad=\(size.width):\(size.height):(ow-iw)/2:(oh-ih)/2", "setsar=1",
+                ]
+                if video.isHDR, toSDR { filters += toSDRFilters() }
+                filters.append("format=\(toSDR || !video.isHDR ? "yuv420p" : "p010le")")
+                graph.append("[\(number):\(video.index)]\(filters.joined(separator: ","))[v\(number)]")
+                pads += "[v\(number)]"
+            }
+            guard withSound else { continue }
+            let form = "aformat=sample_rates=\(sampleRate):channel_layouts=\(layout)"
+            if let sound = part.info.audio.first {
+                let filters = [level(CommandPlanner.joined(sound, of: part)), form].compactMap { $0 }
+                graph.append("[\(number):\(sound.index)]\(filters.joined(separator: ","))[a\(number)]")
+            } else {
+                graph.append("anullsrc=sample_rate=\(sampleRate):channel_layout=\(layout),atrim=duration=\(CommandPlanner.seconds(part.duration)),\(form)[a\(number)]")
+            }
+            pads += "[a\(number)]"
+        }
+        graph.append("\(pads)concat=n=\(options.joined.count):v=\(size == nil ? 0 : 1):a=\(withSound ? 1 : 0)\(size == nil ? "" : "[picture]")\(withSound ? "[sound]" : "")")
+    }
+
+    /// Runs the picture through the filters and into the file.
+    private mutating func mapPicture(_ index: Int, _ filters: [String]) {
+        if isJoined {
+            graph.append("[picture]\(filters.joined(separator: ","))[v]")
+            output += ["-map", "[v]"]
+        } else {
+            output += ["-map", "0:\(index)", "-vf", filters.joined(separator: ",")]
+        }
+    }
+
     // MARK: Video
 
     private mutating func addVideo(_ video: VideoStream, copies: Bool) throws -> PixelSize {
-        output += ["-map", "0:\(video.index)"]
         if copies {
+            output += ["-map", "0:\(video.index)"]
             guard format.holdsVideo(video.codec) else { throw ConversionFailure.containerCannotHold(codec: video.codec, format: format) }
             output += ["-c:v", "copy"] + appleTag(video.codec)
             return video.size
         }
         let wanted = settings.video
         let limits = [wanted.maxShortSide, attempt?.shortSide].compactMap { $0 }
-        let upright = CommandPlanner.outputSize(of: video.size, maxShortSide: limits.min())
-        let size = CommandPlanner.outputSize(of: video.size, maxShortSide: limits.min(), rotation: wanted.rotation)
-        let frameRate = min(video.frameRate, wanted.maxFrameRate ?? .infinity)
+        let crop = isJoined ? nil : options.crop
+        let whole = crop?.size(in: video.size) ?? video.size
+        let upright = CommandPlanner.outputSize(of: whole, maxShortSide: limits.min())
+        let size = CommandPlanner.outputSize(of: whole, maxShortSide: limits.min(), rotation: wanted.rotation)
+        // Slower than the original there are fewer pictures a second, faster never more.
+        let frameRate = min(video.frameRate * min(1, speed), wanted.maxFrameRate ?? .infinity)
         let takesHDR = wanted.codec == .hevc || wanted.codec == .av1 || wanted.codec == .proRes
         let toSDR = video.isHDR && !(wanted.keepsHDR && takesHDR)
         let deep = video.bitDepth > 8 && takesHDR && !toSDR
 
         var filters: [String] = []
-        if video.isInterlaced { filters.append("bwdif=mode=send_frame") }
-        if frameRate < video.frameRate - 0.01 { filters.append("fps=\(Self.rate(frameRate))") }
-        if upright != video.size || !video.hasSquarePixels {
-            filters += ["scale=\(upright.width):\(upright.height):flags=lanczos", "setsar=1"]
+        if isJoined {
+            join(size: upright, frameRate: frameRate / speed, toSDR: toSDR || !video.isHDR, withSound: joinsSound)
+        } else {
+            if video.isInterlaced { filters.append("bwdif=mode=send_frame") }
+            // Counted before the change of speed.
+            if frameRate / speed < video.frameRate - 0.01 { filters.append("fps=\(Self.rate(frameRate / speed))") }
+            if let crop { filters.append(Self.crop(crop)) }
+            if crop != nil || upright != video.size || !video.hasSquarePixels {
+                filters += ["scale=\(upright.width):\(upright.height):flags=lanczos", "setsar=1"]
+            }
         }
         switch wanted.rotation {
         case 90: filters.append("transpose=clock")
@@ -199,8 +325,9 @@ private struct Command {
         case 270: filters.append("transpose=cclock")
         default: break
         }
-        if toSDR { filters += toSDRFilters() }
+        if toSDR, !isJoined { filters += toSDRFilters() }
         if let subtitles = options.subtitles, case .burned(let style) = subtitles.mode { filters += burn(subtitles.file, style: style) }
+        if speed != 1 { filters += [retimed, "fps=\(Self.rate(frameRate))"] }
         let pixelFormat = switch wanted.codec {
         case .proRes: "p210le"
         case .hevc where deep: "p010le"
@@ -208,7 +335,7 @@ private struct Command {
         default: "yuv420p"
         }
         filters.append("format=\(pixelFormat)")
-        output += ["-vf", filters.joined(separator: ",")]
+        mapPicture(video.index, filters)
         output += encoder(size: size, frameRate: frameRate, deep: deep)
         self.frameRate = frameRate
         return size
@@ -252,6 +379,14 @@ private struct Command {
     /// QuickTime plays HEVC only under this name.
     private func appleTag(_ codec: String) -> [String] { codec == "hevc" && format.isMP4Family ? ["-tag:v", "hvc1"] : [] }
 
+    private var retimed: String { "setpts=PTS/\(CommandPlanner.seconds(speed))" }
+
+    /// In shares, since the picture may have pixels that aren't square; even, as the encoders ask for.
+    private static func crop(_ area: CropArea) -> String {
+        let side = { (name: String, share: Double) in "2*floor(\(name)*\(CommandPlanner.seconds(share))/2+0.01)" }
+        return "crop=\(side("iw", area.width)):\(side("ih", area.height)):iw*\(CommandPlanner.seconds(area.x)):ih*\(CommandPlanner.seconds(area.y))"
+    }
+
     /// HDR to ordinary colour by the graphics processor, as macOS does it itself.
     private mutating func toSDRFilters() -> [String] {
         needsGraphics = true
@@ -275,18 +410,26 @@ private struct Command {
 
     private mutating func addAnimation(_ video: VideoStream) -> PixelSize {
         let animation = settings.animation
-        let size = CommandPlanner.animationSize(of: video.size, maxLongSide: animation.maxLongSide)
+        let crop = isJoined ? nil : options.crop
+        let size = CommandPlanner.animationSize(of: crop?.size(in: video.size) ?? video.size, maxLongSide: animation.maxLongSide)
+        let frameRate = min(animation.frameRate, video.frameRate * min(1, speed))
         var filters: [String] = []
-        if video.isInterlaced { filters.append("bwdif=mode=send_frame") }
-        if animation.frameRate < video.frameRate - 0.01 { filters.append("fps=\(Self.rate(animation.frameRate))") }
-        filters += ["scale=\(size.width):\(size.height):flags=lanczos", "setsar=1"]
-        if video.isHDR { filters += toSDRFilters() + ["format=yuv420p"] }
-        let chain = filters.joined(separator: ",")
+        if isJoined {
+            join(size: size, frameRate: frameRate / speed, toSDR: true, withSound: false)
+        } else {
+            if video.isInterlaced { filters.append("bwdif=mode=send_frame") }
+            if frameRate / speed < video.frameRate - 0.01 { filters.append("fps=\(Self.rate(frameRate / speed))") }
+            if let crop { filters.append(Self.crop(crop)) }
+            filters += ["scale=\(size.width):\(size.height):flags=lanczos", "setsar=1"]
+            if video.isHDR { filters += toSDRFilters() + ["format=yuv420p"] }
+        }
+        if speed != 1 { filters += [retimed, "fps=\(Self.rate(frameRate))"] }
         if format == .gif {
             // The 256 colours are picked from the clip itself.
-            output += ["-filter_complex", "[0:\(video.index)]\(chain),split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"]
+            graph.append("\(isJoined ? "[picture]" : "[0:\(video.index)]")\((filters + ["split"]).joined(separator: ","))[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
         } else {
-            output += ["-map", "0:\(video.index)", "-vf", chain, "-c:v", "libwebp_anim", "-quality", "75", "-compression_level", "4"]
+            mapPicture(video.index, filters.isEmpty ? ["null"] : filters)
+            output += ["-c:v", "libwebp_anim", "-quality", "75", "-compression_level", "4"]
         }
         output += ["-loop", "0"]
         return size
@@ -294,21 +437,50 @@ private struct Command {
 
     // MARK: Sound
 
+    /// Whether the sounds of the joined files go in; another file's sound takes their place.
+    private var joinsSound: Bool {
+        if case .replace = options.audio { return false }
+        return options.audio != .none && !info.audio.isEmpty
+    }
+
     private mutating func addSound(copiesVideo: Bool) throws {
         switch options.audio {
         case .none:
             break
+        case .replace(let file):
+            // As long as the picture and no longer; the new sound starts where the picture does, at its own speed.
+            addInput(file, start: nil, duration: options.cut == nil ? nil : duration)
+            output += ["-map", "\(inputCount - 1):a:0"] + encodeSound(nil, position: 0)
+            if let duration { output += ["-t", CommandPlanner.seconds(duration)] }
+        case _ where isJoined:
+            guard joinsSound else { break }
+            output += ["-map", mapJoinedSound()] + encodeSound(info.audio.first, position: 0)
         case .all:
             for (position, track) in info.audio.enumerated() { addTrack(track, map: "0:\(track.index)", position: position, copiesVideo: copiesVideo) }
         case .track(let index):
             guard let track = info.audio.first(where: { $0.index == index }) else { throw ConversionFailure.noAudio }
             addTrack(track, map: "0:\(index)", position: 0, copiesVideo: copiesVideo)
-        case .replace(let file):
-            // As long as the picture and no longer; the new sound starts where the picture does.
-            addInput(file, start: nil)
-            output += ["-map", "\(inputCount - 1):a:0"] + encodeSound(nil, position: 0)
-            if let duration { output += ["-t", CommandPlanner.seconds(duration)] }
         }
+    }
+
+    /// The joined sound at the speed asked for: no filter can be added to it once it has left the graph.
+    private mutating func mapJoinedSound() -> String {
+        guard speed != 1 else { return "[sound]" }
+        graph.append("[sound]\(tempo.joined(separator: ","))[s]")
+        return "[s]"
+    }
+
+    /// `atempo` halves at most, and above double it leaves out sound rather than blend it.
+    private var tempo: [String] {
+        guard speed != 1 else { return [] }
+        var left = speed, steps: [Double] = []
+        while left > 2 { steps.append(2); left /= 2 }
+        while left < 0.5 { steps.append(0.5); left /= 0.5 }
+        return (steps + [left]).map { "atempo=\(CommandPlanner.seconds($0))" }
+    }
+
+    private func level(_ sound: SoundSource) -> String? {
+        settings.audio.loudness.flatMap { target in loudness[sound]?.filter(to: target) }
     }
 
     private mutating func addTrack(_ track: AudioStream, map: String, position: Int, copiesVideo: Bool) {
@@ -318,7 +490,7 @@ private struct Command {
 
     private func keepsTrack(_ track: AudioStream, copiesVideo: Bool) -> Bool {
         let wanted = settings.audio
-        guard attempt == nil, format.holdsAudio(track.codec), options.cut?.mode != .exact else { return false }
+        guard attempt == nil, wanted.loudness == nil, speed == 1, format.holdsAudio(track.codec), options.cut?.mode != .exact else { return false }
         if settings.video.codec == .copy { return true }
         guard track.channels <= wanted.channels ?? .max, wanted.sampleRate == nil || wanted.sampleRate == track.sampleRate else { return false }
         if settings.video.codec == .proRes { return track.codec.hasPrefix("pcm_") }
@@ -343,13 +515,28 @@ private struct Command {
     }
 
     private func mixing(_ track: AudioStream?, _ codec: String, limit: Int = .max) -> [String] {
-        var arguments: [String] = []
-        let most = min(settings.audio.channels ?? .max, format == .mp3 || attempt != nil ? 2 : .max)
-        if let has = track?.channels, has > most { arguments += ["-ac\(codec)", String(most)] }
+        var arguments: [String] = [], filters: [String] = []
+        let isOpus = format == .webm || format == .opus
+        let most = CommandPlanner.mostChannels(settings, attempt: attempt), mixesDown = track.map { $0.channels > most } ?? false
+        var isLevelled = false
+        if !isJoined || track == nil {
+            let sound: SoundSource = if let track { CommandPlanner.sound(track, of: source, settings: settings, cut: options.cut, attempt: attempt) } else if case .replace(let file) = options.audio { CommandPlanner.replacing(file) } else { CommandPlanner.replacing(source) }
+            if let level = level(sound) {
+                // Mixed down first: the loudness is that of what is heard.
+                filters += [mixesDown ? CommandPlanner.mixed(to: most) : nil, level].compactMap { $0 }
+                isLevelled = true
+            }
+            // Another file's sound keeps its own speed.
+            if track != nil { filters += tempo }
+        }
+        if mixesDown { arguments += ["-ac\(codec)", String(most)] }
         // Opus names its surround layouts differently from most films.
-        else if format == .webm || format == .opus, (track?.channels ?? 2) > 2 { arguments += ["-filter\(codec)", "aformat=channel_layouts=5.1|7.1|stereo"] }
-        let rate = settings.audio.sampleRate ?? track.map { min($0.sampleRate, limit) }
-        if let rate, rate != track?.sampleRate { arguments += ["-ar\(codec)", String(min(rate, limit))] }
+        else if isOpus, (track?.channels ?? 2) > 2, !isJoined { filters.append("aformat=channel_layouts=5.1|7.1|stereo") }
+        if !filters.isEmpty { arguments += ["-filter\(codec)", filters.joined(separator: ",")] }
+        // The only rate of a CD's or a film's that Opus takes.
+        let rate = isOpus ? 48_000 : settings.audio.sampleRate ?? track.map { min($0.sampleRate, limit) }
+        // `loudnorm` may hand on 192 kHz.
+        if let rate = rate ?? (isLevelled ? 48_000 : nil), rate != track?.sampleRate || isLevelled { arguments += ["-ar\(codec)", String(min(rate, limit))] }
         return arguments
     }
 
@@ -360,7 +547,12 @@ private struct Command {
         default: track = info.audio.first
         }
         guard let track else { throw ConversionFailure.noAudio }
-        output += ["-map", "0:\(track.index)"]
+        if isJoined {
+            join(size: nil, frameRate: 0, toSDR: false, withSound: true)
+            output += ["-map", mapJoinedSound()]
+        } else {
+            output += ["-map", "0:\(track.index)"]
+        }
         if let cover = info.coverIndex, [.mp3, .m4a, .alac, .flac].contains(format), options.cut == nil {
             output += ["-map", "0:\(cover)", "-c:v", "copy", "-disposition:v:0", "attached_pic"]
         }
@@ -385,15 +577,20 @@ private struct Command {
         var position = 0
         for stream in info.subtitles {
             guard let codec = subtitleCodec(from: stream.codec, isText: stream.isText) else { continue }
-            output += ["-map", "0:\(stream.index)", "-c:s:\(position)", codec]
+            output += ["-map", "0:\(stream.index)", "-c:s:\(position)", codec] + retimedSubtitle(position)
             position += 1
         }
         guard let added = options.subtitles, case .track = added.mode else { return }
-        addInput(added.file, start: options.cut?.start)
+        addInput(added.file, start: options.cut?.start, duration: options.cut?.duration)
         let source = ["ass", "ssa"].contains(added.file.pathExtension.lowercased()) ? "ass" : added.file.pathExtension.lowercased() == "vtt" ? "webvtt" : "subrip"
-        output += ["-map", "\(inputCount - 1):0", "-c:s:\(position)", subtitleCodec(from: source, isText: true) ?? "copy"]
+        output += ["-map", "\(inputCount - 1):0", "-c:s:\(position)", subtitleCodec(from: source, isText: true) ?? "copy"] + retimedSubtitle(position)
         if let language = added.language { output += ["-metadata:s:s:\(position)", "language=\(language)"] }
         output += ["-disposition:s:\(position)", "default"]
+    }
+
+    /// No filter reaches a subtitle track: its times are changed on the way into the file.
+    private func retimedSubtitle(_ position: Int) -> [String] {
+        speed == 1 ? [] : ["-bsf:s:\(position)", "setts=ts=TS/\(CommandPlanner.seconds(speed)):duration=DURATION/\(CommandPlanner.seconds(speed))"]
     }
 
     private func subtitleCodec(from codec: String, isText: Bool) -> String? {

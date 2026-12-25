@@ -72,8 +72,7 @@ enum Words {
         } else {
             if let video = info.video {
                 parts.append(codec(video.codec) + (video.bitDepth > 8 ? " \(video.bitDepth)-bit" : "") + (video.isHDR ? " HDR" : ""))
-                let turned = video.rotation % 180 == 90 ? PixelSize(video.size.height, video.size.width) : video.size
-                parts.append(size(turned))
+                parts.append(size(video.size))
             } else if let audio = info.audio.first {
                 if !info.formatIs(audio.codec, file) { parts.append(codec(audio.codec)) }
                 parts.append("\(number(Double(audio.sampleRate) / 1000)) kHz")
@@ -82,6 +81,13 @@ enum Words {
             if let duration = info.duration { parts.append(Timecode.text(duration, isRough: true)) }
         }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// Of joined files how many there are, and how long they are together.
+    static func summary(_ job: ConversionJob, _ info: MediaInfo) -> String {
+        guard job.isJoined else { return summary(info, of: job.source) }
+        let length = info.duration.map { Timecode.text($0, isRough: true) }
+        return [String(localized: "\(job.options.joined.count) files, joined", bundle: AppLocale.bundle), info.video.map { size($0.size) }, length].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func track(_ track: AudioStream, number: Int) -> String {
@@ -110,11 +116,12 @@ enum Words {
             var parts = [settings.format.name, codec(settings.video.codec)]
             if let side = settings.video.maxShortSide { parts.append("\(side)p") }
             parts.append(settings.format == .webm ? "Opus" : settings.video.codec == .proRes ? "PCM" : "AAC")
-            return parts.joined(separator: " · ")
+            return (parts + [loudness(settings), speed(settings)].compactMap { $0 }).joined(separator: " · ")
         case .audio:
-            return [settings.format.name, settings.audio.bitRate.flatMap { settings.format.isLossless ? nil : "\($0) kbps" }].compactMap { $0 }.joined(separator: " · ")
+            return [settings.format.name, settings.audio.bitRate.flatMap { settings.format.isLossless ? nil : "\($0) kbps" }, loudness(settings), speed(settings)]
+                .compactMap { $0 }.joined(separator: " · ")
         case .animation:
-            return "\(settings.format.name) · \(settings.animation.maxLongSide) px · \(number(settings.animation.frameRate)) fps"
+            return (["\(settings.format.name)", "\(settings.animation.maxLongSide) px", "\(number(settings.animation.frameRate)) fps"] + [speed(settings)].compactMap { $0 }).joined(separator: " · ")
         case .image:
             var parts = [settings.format.name]
             switch settings.image.resize {
@@ -126,6 +133,9 @@ enum Words {
             return parts.joined(separator: " · ")
         }
     }
+
+    private static func speed(_ settings: ConversionSettings) -> String? { settings.speed.map { "\(number($0, digits: 2))×" } }
+    private static func loudness(_ settings: ConversionSettings) -> String? { settings.audio.loudness.map { "\(number($0).replacingOccurrences(of: "-", with: "−")) LUFS" } }
 
     // MARK: - Why not
 
@@ -154,6 +164,9 @@ enum Words {
     /// Why a file can't become what is chosen for it.
     static func misfit(_ job: ConversionJob) -> String {
         let bundle = AppLocale.bundle, name = job.settings.format.name
+        if job.isJoined, job.settings.format.family == .video, job.info?.video != nil {
+            return String(localized: "Joined files have to be encoded. Choose another codec than As it is.", bundle: bundle)
+        }
         return switch job.settings.format.family {
         case .audio: String(localized: "There is no sound in this file to make \(name) from.", bundle: bundle)
         case .image: String(localized: "Only pictures can become \(name). Choose another preset.", bundle: bundle)

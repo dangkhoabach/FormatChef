@@ -23,7 +23,7 @@ struct RenderTests {
             window.contentView = host
             host.layoutSubtreeIfNeeded()
             // Not a nested run loop: the tasks of the views run too.
-            try await Task.sleep(for: .milliseconds(name.hasPrefix("cut") ? 1500 : 600))
+            try await Task.sleep(for: .milliseconds(name.hasPrefix("cut") || name.hasPrefix("crop") ? 1500 : 600))
             let picture = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: picture)
             try #require(picture.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent("\(name)-\(language).png"))
@@ -124,5 +124,68 @@ struct RenderTests {
         await queue.shutDown()
         controller.remove(Set(queue.jobs.map(\.id)))
         try await draw("panel-empty", MenuBarPanelView(), NSSize(width: 360, height: 240))
+    }
+
+    /// Joining, cropping and the watched folders.
+    @Test func renderEditing() async throws {
+        let languageBefore = UserDefaults.standard.string(forKey: "languagePreference")
+        defer { UserDefaults.standard.set(languageBefore, forKey: "languagePreference") }
+        let folder = try Folder()
+        let film = { (colors: String, size: String, seconds: Int) in
+            "-f lavfi -i gradients=s=\(size):r=30:d=\(seconds):\(colors):nb_colors=2:speed=0.02 -f lavfi -i sine=440:d=\(seconds) -c:v h264_videotoolbox -b:v 6M -c:a aac_at"
+        }
+        try await clip(folder.file("Beach, morning.mov"), film("c0=0x8fd3f4:c1=0x2b6f8a", "1920x1080", 14))
+        try await clip(folder.file("Beach, noon, everyone in the water.mov"), film("c0=0xf9c9a7:c1=0x7a4a63", "1920x1080", 9))
+        try await clip(folder.file("From the phone.mov"), film("c0=0xd8e8b8:c1=0x47693b", "1080x1920", 11))
+        try await clip(folder.file("Interview.wav"), "-f lavfi -i anoisesrc=d=60:a=0.2 -ac 2 -ar 48000")
+        try await clip(folder.file("Photo.png"), "-f lavfi -i gradients=s=2400x1600:c0=0xf6e7a8:c1=0x414a86:nb_colors=2 -frames:v 1")
+
+        let store = WatchedFolders.shared
+        try await page(.folders, "folders-empty", small)
+        for name in ["Screen recordings", "Camera"] {
+            try FileManager.default.createDirectory(at: folder.file(name), withIntermediateDirectories: true)
+            try store.add(folder.file(name))
+        }
+        store.setPreset("smaller", of: store.folders[0].id)
+        try store.setOutput(folder.url, of: store.folders[1].id)
+        let own = PresetStore.shared.add(name: "Gone", settings: Preset.builtIn("web")!.settings)
+        store.setPreset(own.id, of: store.folders[1].id)
+        PresetStore.shared.remove(own.id)
+        try await page(.folders, "folders", large)
+        try await page(.folders, "folders-small", small)
+        store.folders.map(\.id).forEach(store.remove)
+
+        let controller = QueueController.shared, queue = controller.queue
+        controller.add([folder.url])
+        try await until { queue.jobs.count == 5 && !queue.jobs.contains { $0.state == .reading } }
+        let job = { (name: String) in queue.jobs.first { $0.source.lastPathComponent.hasPrefix(name) }! }
+        controller.selection = Set(queue.jobs.filter { $0.info?.kind == .video }.map(\.id))
+        try await page(.all, "join", large)
+
+        let wide = job("Beach, morning"), tall = job("From"), photo = job("Photo")
+        queue.changeOptions(wide.id) { $0.crop = CropArea(x: 0.25, y: 0.1, width: 0.4, height: 0.8) }
+        try await draw("crop", CropSheet(job: wide, info: wide.info!).themed(), NSSize(width: 760, height: 520))
+        queue.change([tall.id]) { $0.video.rotation = 90 }
+        queue.changeOptions(tall.id) { $0.crop = CropArea(x: 0, y: 0, width: 1, height: 0.25) }
+        try await draw("crop-turned", CropSheet(job: tall, info: tall.info!).themed(), NSSize(width: 760, height: 520))
+        try await draw("crop-picture", CropSheet(job: photo, info: photo.info!).themed(), NSSize(width: 760, height: 488))
+
+        func inspector(_ name: String, _ id: UUID, height: CGFloat = 900) async throws {
+            controller.selection = [id]
+            try await draw("settings-of-\(name)", Inspector().themed(), NSSize(width: 272, height: height))
+        }
+        queue.change([wide.id]) { $0.speed = 1.5; $0.audio.loudness = -14 }
+        try await inspector("cropped", wide.id)
+        queue.change([job("Interview").id]) { $0.speed = 0.75; $0.audio.loudness = -16 }
+        try await inspector("sound-changed", job("Interview").id)
+        queue.changeOptions(tall.id) { $0.cut = TimeRangeCut(start: 2, end: 6, mode: .fast) }
+        try await inspector("fast-cut", tall.id)
+        queue.changeOptions(tall.id) { $0 = FileOptions() }
+        controller.join(Set(queue.jobs.filter { $0.info?.kind == .video }.map(\.id)))
+        try await page(.all, "joined", large)
+        try await page(.all, "joined-small", small)
+        try await inspector("joined", controller.selection.first!)
+        await queue.shutDown()
+        controller.remove(Set(queue.jobs.map(\.id)))
     }
 }

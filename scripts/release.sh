@@ -13,6 +13,9 @@ SCHEME="FormatChefApp"
 PROJECT="FormatChef.xcodeproj"
 APP_NAME="FormatChef"
 INFO_PLIST="FormatChefApp/Info.plist"
+# Finder's Quick Action, inside the app and of the same version.
+ACTION_NAME="FormatChefAction"
+ACTION_PLIST="FormatChefAction/Info.plist"
 # Every release is signed by this team.
 EXPECTED_TEAM="83829K9Z69"
 # The Keychain account generate_keys created this app's EdDSA key under.
@@ -59,10 +62,12 @@ if [ "$VERSION" != "$CURRENT_VERSION" ] &&
   exit 1
 fi
 
-# Info.plist is edited in place before the build, so any failure from here
-# on would otherwise leave it bumped to a version that never shipped.
+# Both Info.plist files are edited in place before the build, so any failure from here
+# on would otherwise leave them bumped to a version that never shipped.
 INFO_PLIST_BACKUP=$(mktemp)
+ACTION_PLIST_BACKUP=$(mktemp)
 cp "$INFO_PLIST" "$INFO_PLIST_BACKUP"
+cp "$ACTION_PLIST" "$ACTION_PLIST_BACKUP"
 
 # One handler, installed once: `$?` inside a trap is whatever ran last, so
 # chaining two traps would have the second read the first's exit code.
@@ -72,15 +77,17 @@ on_exit() {
     rm -rf "$BUILD_DIR"
   fi
   if [ "$status" -ne 0 ]; then
-    echo "==> Failed (exit $status) — restoring $INFO_PLIST" >&2
+    echo "==> Failed (exit $status) — restoring $INFO_PLIST and $ACTION_PLIST" >&2
     cp "$INFO_PLIST_BACKUP" "$INFO_PLIST"
+    cp "$ACTION_PLIST_BACKUP" "$ACTION_PLIST"
   fi
-  rm -f "$INFO_PLIST_BACKUP"
+  rm -f "$INFO_PLIST_BACKUP" "$ACTION_PLIST_BACKUP"
 }
 trap on_exit EXIT
 
 # The release date is shown in the About window.
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" -c "Set :AppReleaseDate $(date +%F)" "$INFO_PLIST"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$ACTION_PLIST"
 echo "==> Releasing version $VERSION"
 
 OUT_DIR="release-output/$VERSION"
@@ -123,8 +130,13 @@ done
 ENTITLEMENTS=$(codesign -d --entitlements :- "$APP_PATH" 2>/dev/null | grep -oE '<key>[^<]+</key>' | sort | tr -d '\n')
 EXPECTED='<key>com.apple.security.app-sandbox</key><key>com.apple.security.cs.disable-library-validation</key>'
 [ "$ENTITLEMENTS" = "$EXPECTED" ] || { echo "Error: unexpected entitlements: $ENTITLEMENTS" >&2; exit 1; }
-for tool in ffmpeg ffprobe; do
-  TOOL_PATH="$APP_PATH/Contents/Resources/bin/$tool"
+# macOS starts the Quick Action only in the sandbox.
+ACTION_PATH="$APP_PATH/Contents/PlugIns/$ACTION_NAME.appex"
+ENTITLEMENTS=$(codesign -d --entitlements :- "$ACTION_PATH" 2>/dev/null | grep -oE '<key>[^<]+</key>' | sort | tr -d '\n')
+EXPECTED='<key>com.apple.security.app-sandbox</key><key>com.apple.security.files.user-selected.read-only</key>'
+[ "$ENTITLEMENTS" = "$EXPECTED" ] || { echo "Error: unexpected entitlements of the Quick Action: $ENTITLEMENTS" >&2; exit 1; }
+for tool in Resources/bin/ffmpeg Resources/bin/ffprobe "PlugIns/$ACTION_NAME.appex"; do
+  TOOL_PATH="$APP_PATH/Contents/$tool"
   SIGNATURE=$(codesign -dvv "$TOOL_PATH" 2>&1)
   grep -q 'flags=.*runtime' <<< "$SIGNATURE" && grep -q "^TeamIdentifier=$EXPECTED_TEAM\$" <<< "$SIGNATURE" || {
     echo "Error: the bundled $tool is not signed like the app." >&2
@@ -155,7 +167,7 @@ thin_app() {
     exit 1
   }
   local program
-  for program in "MacOS/$APP_NAME" Resources/bin/ffmpeg Resources/bin/ffprobe; do
+  for program in "MacOS/$APP_NAME" Resources/bin/ffmpeg Resources/bin/ffprobe "PlugIns/$ACTION_NAME.appex/Contents/MacOS/$ACTION_NAME"; do
     [ "$(lipo -archs "$THIN_PATH/Contents/$program")" = "$arch" ] || {
       echo "Error: $program of the $arch build is not $arch only." >&2
       exit 1

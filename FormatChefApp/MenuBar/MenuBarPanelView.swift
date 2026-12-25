@@ -109,7 +109,7 @@ private struct MenuBarPanelContent: View {
                 .foregroundStyle(job.isActive ? Theme.accentText : Theme.secondaryText)
                 .frame(width: 16)
                 .accessibilityHidden(true)
-            Text(verbatim: job.source.lastPathComponent)
+            Text(verbatim: job.name)
                 .fontWeight(job.isActive ? .semibold : .regular)
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)

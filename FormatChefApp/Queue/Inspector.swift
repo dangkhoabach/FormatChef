@@ -7,6 +7,7 @@ struct Inspector: View {
     private let controller = QueueController.shared
     private let settings = SettingsStore.shared
     @State private var isCutting = false
+    @State private var isCropping = false
     @State private var isShowingLog = false
     @State private var isNaming = false
     @State private var newName = ""
@@ -27,7 +28,13 @@ struct Inspector: View {
                             Text("Preset").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.secondaryText)
                             presetMenu(job, info)
                         }
-                        SettingsRows(job: job, info: info, isSingle: jobs.count == 1, isCutting: $isCutting, change: change)
+                        if controller.queue.canJoin(controller.selection) {
+                            Button { controller.join(controller.selection) } label: { Label("Join into one file", systemImage: "link").frame(maxWidth: .infinity) }
+                                .sideButton()
+                                .help("One after the other, in the order of the list. The settings are those of the first.")
+                        }
+                        if jobs.count == 1, job.isJoined { JoinedFiles(job: job) }
+                        SettingsRows(job: job, info: info, isSingle: jobs.count == 1, isCutting: $isCutting, isCropping: $isCropping, change: change)
                         if !canChange {
                             Text("Being converted. Stop it to change something.").font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
                         }
@@ -36,6 +43,7 @@ struct Inspector: View {
                     .disabled(!canChange)
                 }
                 .sheet(isPresented: $isCutting) { CutSheet(job: job, info: info).inAppLanguage() }
+                .sheet(isPresented: $isCropping) { CropSheet(job: job, info: info).inAppLanguage() }
             } else {
                 Text(controller.selection.isEmpty ? "Choose a file to see its settings" : "This file has no settings")
                     .multilineTextAlignment(.center)
@@ -95,6 +103,7 @@ struct Inspector: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
+        .help(Text(verbatim: isMixed ? "" : Words.summary(job.settings)))
         .accessibilityHint("Preset")
     }
 
@@ -182,6 +191,7 @@ private struct SettingsRows: View {
     let info: MediaInfo
     let isSingle: Bool
     @Binding var isCutting: Bool
+    @Binding var isCropping: Bool
     let change: ((inout ConversionSettings) -> Void) -> Void
     private let queue = QueueController.shared.queue
 
@@ -240,7 +250,8 @@ private struct SettingsRows: View {
         let keeps = CommandPlanner.keepsVideo(info, settings: settings, options: job.options)
         row("Codec") {
             Picker("Codec", selection: value(\.video.codec)) {
-                ForEach(settings.format.videoCodecs, id: \.self) { Text(verbatim: Words.codec($0)).tag($0) }
+                // Files put together are encoded: they hardly ever fit each other as they are.
+                ForEach(settings.format.videoCodecs.filter { !job.isJoined || $0 != .copy }, id: \.self) { Text(verbatim: Words.codec($0)).tag($0) }
             }
         }
         if keeps, settings.video.codec != .copy, job.options.cut?.mode != .fast {
@@ -271,10 +282,18 @@ private struct SettingsRows: View {
             if info.video?.isHDR == true, settings.video.codec != .h264 {
                 row("Keep HDR") { Toggle("Keep HDR", isOn: value(\.video.keepsHDR)).toggleStyle(.switch).controlSize(.mini) }
             }
+            cropRow
+            speedRow
         }
         cutRow
+        if job.options.cut?.mode == .fast, settings.video.codec != .copy {
+            note(Text("A fast cut takes the picture as it is: size, crop, speed and turn don't change."))
+        }
         soundRows
-        if settings.video.codec != .proRes, settings.video.codec != .copy, job.options.audio != .none { bitRateRow("Sound quality") }
+        if settings.video.codec != .copy, job.options.audio != .none {
+            if settings.video.codec != .proRes { bitRateRow("Sound quality") }
+            loudnessRow
+        }
         if isSingle { SubtitleRows(job: job, row: { title, control in AnyView(row(title) { control }) }) }
     }
 
@@ -360,7 +379,32 @@ private struct SettingsRows: View {
             }
         }
         if isSingle, info.audio.count > 1 { soundRows }
+        loudnessRow
+        speedRow
         cutRow
+    }
+
+    private var loudnessRow: some View {
+        row("Loudness") {
+            Picker("Loudness", selection: value(\.audio.loudness)) {
+                Text("Original").tag(Double?.none)
+                Text("Web, −14 LUFS").tag(Double?.some(-14))
+                Text("Podcast, −16 LUFS").tag(Double?.some(-16))
+                Text("Television, −23 LUFS").tag(Double?.some(-23))
+            }
+            .help("Brings quiet and loud files to the same loudness. The sound is listened to once first.")
+        }
+    }
+
+    private var speedRow: some View {
+        row("Speed") {
+            Picker("Speed", selection: Binding(get: { settings.speed ?? 1 }, set: { new in change { $0.speed = new == 1 ? nil : new } })) {
+                ForEach([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4], id: \.self) { speed in
+                    if speed == 1 { Text("Original").tag(speed) } else { Text(verbatim: "\(Words.number(speed, digits: 2))×").tag(speed) }
+                }
+            }
+            .help("Slower or faster. Voices keep their pitch.")
+        }
     }
 
     private func bitRateRow(_ title: LocalizedStringKey) -> some View {
@@ -430,8 +474,10 @@ private struct SettingsRows: View {
                 ForEach([30.0, 24, 20, 15, 12, 10, 8], id: \.self) { Text(verbatim: "\(Words.number($0)) fps").tag($0) }
             }
         }
+        cropRow
+        speedRow
         cutRow
-        if let duration = job.options.cut?.duration ?? info.duration, duration > 30 {
+        if let duration = CommandPlanner.duration(info, settings: settings, options: job.options), duration > 30 {
             note(Text("More than half a minute makes a very large file. Cut out the part you need."))
         }
     }
@@ -472,6 +518,7 @@ private struct SettingsRows: View {
         if settings.format == .jpeg, settings.image.resize == .original, ["JPG", "JPEG"].contains(info.formatName) {
             note(Text("This already is a JPEG. Encoding it again costs a little quality and can make it larger."))
         }
+        cropRow
         row("Keep photo details") {
             Toggle("Keep photo details", isOn: value(\.image.keepsMetadata)).toggleStyle(.switch).controlSize(.mini).help("Date, place and camera")
         }
@@ -481,7 +528,7 @@ private struct SettingsRows: View {
 
     @ViewBuilder
     private var cutRow: some View {
-        if isSingle, let duration = info.duration, duration > 0.2 {
+        if isSingle, !job.isJoined, let duration = info.duration, duration > 0.2 {
             row("Cut") {
                 Button { isCutting = true } label: {
                     if let cut = job.options.cut {
@@ -491,6 +538,64 @@ private struct SettingsRows: View {
                     }
                 }
             }
+        }
+    }
+}
+
+private extension SettingsRows {
+    @ViewBuilder
+    var cropRow: some View {
+        if isSingle, !job.isJoined, let size = info.video?.size ?? info.imageSize {
+            let isTurned = job.turn % 180 == 90
+            row("Crop") {
+                Button { isCropping = true } label: {
+                    if let crop = job.options.crop?.size(in: size) {
+                        // As it is in the window for it, and in the new file.
+                        Text(verbatim: Words.size(isTurned ? PixelSize(crop.height, crop.width) : crop)).monospacedDigit()
+                    } else { Text("Whole picture") }
+                }
+            }
+        }
+    }
+}
+
+/// What a joined file is put together from, in the order it plays.
+private struct JoinedFiles: View {
+    let job: ConversionJob
+    private let controller = QueueController.shared
+
+    var body: some View {
+        let parts = job.options.joined
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Joined from \(parts.count) files").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.secondaryText)
+            VStack(spacing: 0) {
+                ForEach(parts.indices, id: \.self) { number in
+                    if number > 0 { Rectangle().fill(Theme.line).frame(height: 1) }
+                    HStack(spacing: 8) {
+                        Text(verbatim: "\(number + 1)").font(.system(size: 11.5, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.accentText).frame(width: 14)
+                        Text(verbatim: parts[number].source.lastPathComponent).font(.system(size: 12.5)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+                            .help(Text(verbatim: parts[number].source.path))
+                        Spacer(minLength: 4)
+                        Text(verbatim: Timecode.text(parts[number].duration, isRough: true)).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(Theme.secondaryText)
+                        Button { controller.queue.movePartUp(number, of: job.id) } label: {
+                            Image(systemName: "arrow.up").font(.system(size: 11, weight: .medium)).frame(width: 20, height: 22).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.secondaryText)
+                        .opacity(number == 0 ? 0 : 1)
+                        .disabled(number == 0)
+                        .help("Play earlier")
+                        .accessibilityLabel("Play earlier")
+                        .accessibilityHidden(number == 0)
+                    }
+                    .frame(height: 34)
+                }
+                Rectangle().fill(Theme.line).frame(height: 1)
+                Button("Take Apart") { controller.separate(job.id) }.linkButton().font(.system(size: 12.5)).frame(height: 34)
+            }
+            .padding(.leading, 13)
+            .padding(.trailing, 8)
+            .card()
         }
     }
 }
@@ -627,7 +732,7 @@ private struct LogSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Command and log").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.text)
-                Text(verbatim: job.source.lastPathComponent).foregroundStyle(Theme.secondaryText).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: job.name).foregroundStyle(Theme.secondaryText).lineLimit(1).truncationMode(.middle)
             }
             .padding(18)
             ScrollView {

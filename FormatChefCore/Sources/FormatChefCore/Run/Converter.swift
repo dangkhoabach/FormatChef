@@ -18,7 +18,18 @@ public struct ConversionRequest: Sendable {
     }
 
     public var destination: URL { folder ?? source.deletingLastPathComponent() }
-    public var baseName: String { source.deletingPathExtension().lastPathComponent }
+    /// "Beach", or "Beach + 2" for three files made into one.
+    public var baseName: String { Self.name(of: source, joined: options.joined) }
+
+    public static func name(of source: URL, joined: [JoinedPart]) -> String {
+        source.deletingPathExtension().lastPathComponent + (joined.count > 1 ? " + \(joined.count - 1)" : "")
+    }
+
+    var sources: [URL] { options.joined.isEmpty ? [source] : options.joined.map(\.source) }
+    /// Seconds of the original that go into the new file, before any change of speed.
+    var sourceDuration: Double? { options.cut?.duration ?? info.duration }
+    var speed: Double { CommandPlanner.speed(info, settings: settings, options: options) }
+    var duration: Double? { CommandPlanner.duration(info, settings: settings, options: options) }
 }
 
 public struct ConversionResult: Hashable, Sendable {
@@ -57,6 +68,8 @@ public final class Converter: @unchecked Sendable {
     private var process: ToolProcess?
     private var isPaused = false
     private var log = Log()
+    /// Measured once, before the first run that needs it.
+    private var loudness: [SoundSource: Loudness] = [:]
 
     public init(
         _ request: ConversionRequest, tools: MediaTools, temporaryFiles: TemporaryFiles, chip: EncoderChip = .current,
@@ -89,7 +102,7 @@ public final class Converter: @unchecked Sendable {
     public func run() async throws -> ConversionResult {
         let started = Date()
         let folder = request.destination
-        guard FileManager.default.fileExists(atPath: request.source.path) else { throw ConversionFailure.sourceMissing }
+        guard sourcesAreThere else { throw ConversionFailure.sourceMissing }
         guard FileManager.default.isWritableFile(atPath: folder.path) else { throw ConversionFailure.cannotWrite(folder: folder.path) }
 
         let temporary = OutputPlacement.temporaryURL(in: folder)
@@ -101,11 +114,13 @@ public final class Converter: @unchecked Sendable {
         } catch let failure as ConversionFailure {
             guard case .encoder = failure else { throw failure }
             // ffmpeg doesn't always say so: what it was writing or reading went away, with a disk that was unplugged for one.
-            if !FileManager.default.fileExists(atPath: request.source.path) { throw ConversionFailure.sourceMissing }
+            if !sourcesAreThere { throw ConversionFailure.sourceMissing }
             if !FileManager.default.isWritableFile(atPath: folder.path) || !FileManager.default.fileExists(atPath: temporary.path) { throw ConversionFailure.cannotWrite(folder: folder.path) }
             throw hasNoRoom(in: folder) ? .diskFull : failure
         }
     }
+
+    private var sourcesAreThere: Bool { request.sources.allSatisfy { FileManager.default.fileExists(atPath: $0.path) } }
 
     private func convert(in folder: URL, at temporary: URL, since started: Date) async throws -> ConversionResult {
         var size: PixelSize?, breaksOffAt: Double?
@@ -113,6 +128,7 @@ public final class Converter: @unchecked Sendable {
             size = try await convertPicture(to: temporary)
         } else {
             guard tools.arePresent else { throw ConversionFailure.toolMissing }
+            try await measure()
             if request.settings.format.family == .video, case .targetSize(let bytes) = request.settings.video.rate, !keepsVideo {
                 size = try await fit(into: bytes, at: temporary)
             } else {
@@ -139,8 +155,8 @@ public final class Converter: @unchecked Sendable {
     /// ffmpeg converts what it can of a damaged file and calls that a success. Both have to be there: something it
     /// complained about, and a result clearly shorter than the original says it is.
     private func breakingPoint(_ written: Double) -> Double? {
-        guard let expected = request.options.cut?.duration ?? request.info.duration, written < expected * 0.98 - 1, !currentLog.lines.isEmpty else { return nil }
-        return (request.options.cut?.start ?? 0) + written
+        guard let expected = request.duration, written < expected * 0.98 - 1, !currentLog.lines.isEmpty else { return nil }
+        return (request.options.cut?.start ?? 0) + written * request.speed
     }
 
     private func hasNoRoom(in folder: URL) -> Bool {
@@ -151,10 +167,21 @@ public final class Converter: @unchecked Sendable {
     private var keepsVideo: Bool { CommandPlanner.keepsVideo(request.info, settings: request.settings, options: request.options) }
 
     private func plan(_ attempt: CommandPlanner.Attempt?) throws -> CommandPlan {
-        try CommandPlanner.plan(source: request.source, info: request.info, settings: request.settings, options: request.options, chip: chip, attempt: attempt)
+        try CommandPlanner.plan(source: request.source, info: request.info, settings: request.settings, options: request.options, chip: chip, attempt: attempt, loudness: lock.withLock { loudness })
     }
 
     // MARK: - Running ffmpeg
+
+    /// Listens to every sound that is to have a certain loudness.
+    private func measure() async throws {
+        let sounds = CommandPlanner.soundsToMeasure(source: request.source, info: request.info, settings: request.settings, options: request.options)
+        guard let target = request.settings.audio.loudness, !sounds.isEmpty else { return }
+        onProgress(ConversionProgress(stage: .measuring))
+        for sound in sounds {
+            let measured = Loudness(lines: try await run(Loudness.measuring(sound, for: target)))
+            lock.withLock { loudness[sound] = measured }
+        }
+    }
 
     private func encode(_ plan: CommandPlan, to output: URL, reports: Bool = true) async throws {
         try Task.checkCancellationAsFailure()
@@ -167,9 +194,16 @@ public final class Converter: @unchecked Sendable {
             try SubtitleFile.utf8Copy(of: subtitles, at: folder.appendingPathComponent(CommandPlanner.burnedSubtitleName(for: subtitles)))
         }
         let arguments = plan.arguments + [output.path]
-        lock.withLock { log.commands.append(Self.commandLine(arguments)) }
         let progress = ProgressReader(plan, send: reports ? onProgress : nil)
-        let process = ToolProcess(tools.ffmpeg, arguments: arguments, directory: scratch) { progress.add($0) }
+        let lines = try await run(arguments, in: scratch) { progress.add($0) }
+        lock.withLock { log.lines += lines }
+    }
+
+    /// Runs ffmpeg to its end and gives what it wrote to stderr.
+    private func run(_ arguments: [String], in directory: URL? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String] {
+        try Task.checkCancellationAsFailure()
+        lock.withLock { log.commands.append(Self.commandLine(arguments)) }
+        let process = ToolProcess(tools.ffmpeg, arguments: arguments, directory: directory, onLine: onLine)
         lock.withLock {
             self.process = process
             // Paused between two runs of ffmpeg: the new one waits as well.
@@ -178,10 +212,11 @@ public final class Converter: @unchecked Sendable {
         let exit = try await process.run()
         lock.withLock {
             self.process = nil
-            log.lines += exit.errorLines
+            if !exit.succeeded { log.lines += exit.errorLines }
         }
         if Task.isCancelled { throw ConversionFailure.cancelled }
         guard exit.succeeded else { throw ConversionFailure.from(errorLines: exit.errorLines) }
+        return exit.errorLines
     }
 
     /// The command as it could be typed into Terminal.
@@ -197,13 +232,13 @@ public final class Converter: @unchecked Sendable {
     private func fit(into target: Int64, at output: URL) async throws -> PixelSize? {
         guard let video = request.info.video else { throw ConversionFailure.noVideo }
         let settings = request.settings
-        guard let duration = request.options.cut?.duration ?? request.info.duration else { throw ConversionFailure.unreadable }
+        guard let duration = request.duration else { throw ConversionFailure.unreadable }
         guard var budget = TargetSize.budget(
             bytes: target, duration: duration, hasAudio: request.options.audio != .none && !(request.info.audio.isEmpty && request.options.audio == .all),
             audioKilobits: settings.audio.bitRate ?? 128, codec: settings.video.codec
         ) else { throw ConversionFailure.cannotReachSize(bytes: target) }
         let candidates: [Int?] = TargetSize.candidates(
-            size: video.size, maxShortSide: settings.video.maxShortSide, frameRate: min(video.frameRate, settings.video.maxFrameRate ?? .infinity),
+            size: request.options.crop?.size(in: video.size) ?? video.size, maxShortSide: settings.video.maxShortSide, frameRate: min(video.frameRate * min(1, request.speed), settings.video.maxFrameRate ?? .infinity),
             videoBitRate: budget.video, codec: settings.video.codec
         )
 
@@ -214,7 +249,7 @@ public final class Converter: @unchecked Sendable {
             // Only VideoToolbox has a floor to look for. The last size has nothing after it to fall back on, so it is just tried.
             if [.h264, .hevc].contains(settings.video.codec), !isLast {
                 onProgress(ConversionProgress(stage: .trying(shortSide: shortSide)))
-                if let sample = try await sampleBitRate(attempt, duration: duration), Double(sample) > Double(budget.video) * Self.sampleAllowance {
+                if let sample = try await sampleBitRate(attempt), Double(sample) > Double(budget.video) * Self.sampleAllowance {
                     step += 1
                     continue
                 }
@@ -235,7 +270,8 @@ public final class Converter: @unchecked Sendable {
     static let sampleAllowance = 1.1
 
     /// Bits a second the picture takes in a few short samples encoded with those settings.
-    private func sampleBitRate(_ attempt: CommandPlanner.Attempt?, duration: Double) async throws -> Int? {
+    private func sampleBitRate(_ attempt: CommandPlanner.Attempt?) async throws -> Int? {
+        guard let duration = request.sourceDuration else { return nil }
         let start = request.options.cut?.start ?? 0
         // Many short ones tell more about a whole film; the search for a size runs often and has a second look at the result.
         let (count, longest) = attempt == nil ? (8, 1.0) : (3, 2.0)
@@ -252,7 +288,7 @@ public final class Converter: @unchecked Sendable {
             try await encode(plan, to: file, reports: false)
             bytes += attempt == nil ? await wholeFileShare(of: file, plan) : Self.fileSize(file)
         }
-        return Int(Double(bytes) * 8 / (length * Double(points.count)))
+        return Int(Double(bytes) * 8 / (length / request.speed * Double(points.count)))
     }
 
     /// What a sample would weigh from the middle of the file. Each sample starts with a key frame, many times the size of
@@ -269,7 +305,7 @@ public final class Converter: @unchecked Sendable {
     /// without converting: pictures, animations, sound that keeps everything.
     public func estimatedBytes() async throws -> Int64? {
         let settings = request.settings
-        guard let duration = request.options.cut?.duration ?? request.info.duration else { return nil }
+        guard let duration = request.duration else { return nil }
         let kept = request.info.fileSize > 0 ? request.info.duration.map { Double(request.info.fileSize) / $0 * duration } : nil
         switch settings.format.family {
         case .image, .animation:
@@ -290,7 +326,7 @@ public final class Converter: @unchecked Sendable {
             case .targetSize(let bytes): return bytes
             case .bitRate(let kilobits): return Int64(duration * (Double(kilobits) + sound * tracks) * 125)
             case .quality:
-                guard let picture = try await sampleBitRate(nil, duration: duration) else { return nil }
+                guard let picture = try await sampleBitRate(nil) else { return nil }
                 return Int64(duration * (Double(picture) + sound * tracks * 1000) / 8)
             }
         }
@@ -299,9 +335,9 @@ public final class Converter: @unchecked Sendable {
     // MARK: - Pictures
 
     private func convertPicture(to output: URL) async throws -> PixelSize {
-        let source = request.source, settings = request.settings
+        let source = request.source, settings = request.settings, crop = request.options.crop
         return try await Task.detached(priority: .userInitiated) {
-            try ImageConverter.convert(source, to: output, format: settings.format, settings: settings.image)
+            try ImageConverter.convert(source, to: output, format: settings.format, settings: settings.image, crop: crop)
         }.value
     }
 

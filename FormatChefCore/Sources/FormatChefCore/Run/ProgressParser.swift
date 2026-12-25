@@ -44,6 +44,8 @@ public struct ConversionProgress: Hashable, Sendable {
     public enum Stage: Hashable, Sendable {
         /// Trying a few seconds to find the size that fits; the short side being tried, nil for the original's.
         case trying(shortSide: Int?)
+        /// Listening to the sound, to know how much louder it has to be.
+        case measuring
         case converting
     }
 

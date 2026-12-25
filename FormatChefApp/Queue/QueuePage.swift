@@ -90,7 +90,7 @@ struct QueuePage: View {
             .onDrop(of: [.listedJob], delegate: MoveDelegate(target: job, controller: controller))
             .contextMenu { menu(job) }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(verbatim: job.source.lastPathComponent))
+            .accessibilityLabel(Text(verbatim: job.name))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityAction { controller.click(job.id, in: ids) }
     }
@@ -121,7 +121,16 @@ struct QueuePage: View {
             Button("Open the New File") { NSWorkspace.shared.open(result.file) }
             Button("Show the New File in Finder") { NSWorkspace.shared.activateFileViewerSelecting([result.file]) }
         }
-        Button("Show the Original in Finder") { NSWorkspace.shared.activateFileViewerSelecting(jobs.map(\.source)) }
+        Button("Show the Original in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting(jobs.flatMap { $0.isJoined ? $0.options.joined.map(\.source) : [$0.source] })
+        }
+        if queue.canJoin(ids) {
+            Divider()
+            Button("Join into One File") { controller.join(ids) }
+        } else if job.isJoined, job.isEditable {
+            Divider()
+            Button("Take Apart") { controller.separate(job.id) }
+        }
         Divider()
         Button("Move to the Top") { queue.move(ids, before: queue.jobs.first { !ids.contains($0.id) }?.id) }
         Button("Move to the Bottom") { queue.move(ids, before: nil) }

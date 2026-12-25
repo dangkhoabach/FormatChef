@@ -49,11 +49,14 @@ public struct AudioSettings: Hashable, Codable, Sendable {
     public var channels: Int?
     /// In hertz; nil keeps it.
     public var sampleRate: Int?
+    /// How loud the whole of it should be, in LUFS; nil keeps it.
+    public var loudness: Double?
 
-    public init(bitRate: Int? = 192, channels: Int? = nil, sampleRate: Int? = nil) {
+    public init(bitRate: Int? = 192, channels: Int? = nil, sampleRate: Int? = nil, loudness: Double? = nil) {
         self.bitRate = bitRate
         self.channels = channels
         self.sampleRate = sampleRate
+        self.loudness = loudness
     }
 }
 
@@ -96,16 +99,19 @@ public struct ConversionSettings: Hashable, Codable, Sendable {
     public var audio: AudioSettings
     public var animation: AnimationSettings
     public var image: ImageSettings
+    /// Times the speed of the original; nil keeps it. The sound keeps its pitch.
+    public var speed: Double?
 
     public init(
         format: OutputFormat, video: VideoSettings = VideoSettings(codec: .h264), audio: AudioSettings = AudioSettings(),
-        animation: AnimationSettings = AnimationSettings(), image: ImageSettings = ImageSettings()
+        animation: AnimationSettings = AnimationSettings(), image: ImageSettings = ImageSettings(), speed: Double? = nil
     ) {
         self.format = format
         self.video = video
         self.audio = audio
         self.animation = animation
         self.image = image
+        self.speed = speed
         fit()
     }
 
@@ -122,8 +128,8 @@ public struct ConversionSettings: Hashable, Codable, Sendable {
 
 // MARK: - What is chosen for one file
 
-public struct TimeRangeCut: Hashable, Sendable {
-    public enum Mode: String, Sendable, CaseIterable {
+public struct TimeRangeCut: Hashable, Codable, Sendable {
+    public enum Mode: String, Codable, Sendable, CaseIterable {
         /// Nothing is encoded again; starts at the key frame before the chosen point.
         case fast
         /// To the frame; the picture is encoded again.
@@ -144,7 +150,7 @@ public struct TimeRangeCut: Hashable, Sendable {
     public var duration: Double { max(0, end - start) }
 }
 
-public enum AudioChoice: Hashable, Sendable {
+public enum AudioChoice: Hashable, Codable, Sendable {
     /// Every track where the container holds several, the first one where it holds one.
     case all
     /// ffmpeg's number of the stream.
@@ -171,8 +177,8 @@ public struct SubtitleStyle: Hashable, Codable, Sendable {
     }
 }
 
-public struct SubtitleChoice: Hashable, Sendable {
-    public enum Mode: Hashable, Sendable {
+public struct SubtitleChoice: Hashable, Codable, Sendable {
+    public enum Mode: Hashable, Codable, Sendable {
         /// A track the player can switch on and off.
         case track
         /// Drawn onto the picture.
@@ -191,14 +197,56 @@ public struct SubtitleChoice: Hashable, Sendable {
     }
 }
 
-public struct FileOptions: Hashable, Sendable {
+/// The part of the picture that stays, as shares of its width and height from the top left corner, before it is turned.
+public struct CropArea: Hashable, Codable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    /// In pixels of a picture of that size.
+    public func size(in size: PixelSize) -> PixelSize {
+        PixelSize(max(1, Int((Double(size.width) * width).rounded())), max(1, Int((Double(size.height) * height).rounded())))
+    }
+}
+
+/// One of several files made into one.
+public struct JoinedPart: Hashable, Codable, Sendable {
+    public var source: URL
+    public var info: MediaInfo
     public var cut: TimeRangeCut?
+    public var crop: CropArea?
+
+    public init(source: URL, info: MediaInfo, cut: TimeRangeCut? = nil, crop: CropArea? = nil) {
+        self.source = source
+        self.info = info
+        self.cut = cut
+        self.crop = crop
+    }
+
+    public var duration: Double { cut?.duration ?? info.duration ?? 0 }
+}
+
+public struct FileOptions: Hashable, Codable, Sendable {
+    public var cut: TimeRangeCut?
+    public var crop: CropArea?
     public var audio: AudioChoice
     public var subtitles: SubtitleChoice?
+    /// The files this one is put together from, in order, itself included; empty for a file by itself.
+    public var joined: [JoinedPart]
 
-    public init(cut: TimeRangeCut? = nil, audio: AudioChoice = .all, subtitles: SubtitleChoice? = nil) {
+    public init(cut: TimeRangeCut? = nil, crop: CropArea? = nil, audio: AudioChoice = .all, subtitles: SubtitleChoice? = nil, joined: [JoinedPart] = []) {
         self.cut = cut
+        self.crop = crop
         self.audio = audio
         self.subtitles = subtitles
+        self.joined = joined
     }
 }

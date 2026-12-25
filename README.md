@@ -25,15 +25,25 @@ else to install, and nothing leaves your Mac.
   seconds and without losing anything.
 - **Cuts.** Pick the part to keep on a strip of the film: to the frame, or fast without encoding,
   where it shows the key frame the cut will really start at.
+- **Crops.** Draw a frame over the picture, free or in a shape such as 1 : 1 or 9 : 16, or type the
+  pixels. For films, moving pictures and photos.
+- **Joins.** Several films or sounds into one, each as it was cut and cropped. Films of another
+  shape get black edges, and a film without sound gets silence.
+- **Speed.** From a quarter to four times. Voices keep their pitch.
 - **Sound.** To MP3, M4A (AAC or ALAC), Opus, FLAC, WAV and AIFF. In a video, keep every track,
-  one of them, none, or put another file's sound in.
+  one of them, none, or put another file's sound in. Quiet and loud files can be brought to the
+  same loudness: −14, −16 or −23 LUFS.
 - **Subtitles.** Add SRT, ASS or VTT as a track, or draw it onto the picture. Old encodings of
   Vietnamese are recognised.
 - **Moving and still pictures.** Parts of a video as GIF or animated WebP. Pictures in batches to
   JPEG, PNG, HEIC, AVIF, WebP and TIFF, resized, with or without the camera and place in them.
 - **HDR.** Kept where the codec can hold it, turned into ordinary colour where it can't.
 - **A queue you can leave alone.** Pause, go on, cancel, try again, change the order. The Mac stays
-  awake while it works, and the menu bar shows how long it still takes.
+  awake while it works, and the menu bar shows how long it still takes. What isn't done yet is in
+  the list again the next time.
+- **By itself.** Watch folders, such as the one your screen recordings go to, and what comes in is
+  converted with the preset you chose. In Finder there is a Quick Action, and in the Shortcuts app
+  the action Convert Files.
 
 Originals are never changed, moved or deleted, and a file that is already there is never replaced:
 the new one gets a number. A damaged original is converted as far as it can be read, and the list
@@ -56,7 +66,8 @@ macOS 14 Sonoma or later, Apple silicon or Intel.
 - **The Intel build has not been tried on a real Intel Mac**, only under Rosetta. H.264 and HEVC are
   set by bit rate there, because Apple's encoder takes a quality only on Apple silicon.
 
-No permission is needed. Notifications are asked for if you turn them on.
+No permission is needed to convert. Notifications are asked for if you turn them on, and macOS may ask
+before FormatChef looks into a watched folder such as Downloads.
 
 ## Install
 
@@ -83,14 +94,18 @@ Applications.
 - One video is converted at a time: two at once take as long as one after the other.
 - No video is downloaded, no copy protection is removed, and DVDs and Blu-rays are not read.
 - Dolby Vision and HDR10+ data are not carried over; the HDR10 or HLG picture is.
-- The queue is not kept when the app quits.
+- A conversion that is stopped, or cut off by quitting, starts over from the beginning.
+- Joined files are always encoded again, and get the picture size of the first.
+- Folders are watched while FormatChef runs, not the folders inside them.
 
 ## How it works
 
 - **`FormatChefCore`** (Swift package, no AppKit): reads what a file is, plans the ffmpeg command
   from it and the settings, runs it, watches its progress, finds the picture size for a target,
   places the new file, and keeps the queue. It is tested headless, whole conversions included.
-- **`FormatChefApp`** (SwiftUI and AppKit): the window, the menu bar panel, settings and updates.
+- **`FormatChefApp`** (SwiftUI and AppKit): the window, the menu bar panel, watched folders, the
+  Shortcuts action, settings and updates.
+- **`FormatChefAction`**: Finder's Quick Action, which only hands the files to the app.
 - **ffmpeg and ffprobe** are separate programs inside the app, built from pinned sources by
   [`scripts/build-ffmpeg.sh`](scripts/build-ffmpeg.sh) without GPL or nonfree parts. Still pictures
   go through macOS's ImageIO, and libwebp for WebP.
@@ -130,7 +145,8 @@ Releases are built, verified and packaged locally: see [docs/release.md](docs/re
 Change these before you ship your own build, so it doesn't share data or updates with the
 official app:
 
-- `PRODUCT_BUNDLE_IDENTIFIER` in the Xcode project.
+- `PRODUCT_BUNDLE_IDENTIFIER` in the Xcode project, of the app and of the Quick Action, whose
+  identifier starts with that of the app.
 - `SUFeedURL` and `SUPublicEDKey` in `FormatChefApp/Info.plist`, with your own Sparkle key.
 
 ## Security
