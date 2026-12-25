@@ -172,7 +172,7 @@
 				F23A2D70A3AC310CDA296E8A /* Sources */,
 				068C072F28DD4E4E00D718FA /* Frameworks */,
 				77228153ADEB3AE36C239E28 /* Resources */,
-				BB4D208A7471D9172DB16271 /* Bundle ffmpeg and ffprobe */,
+				BB4D208A7471D9172DB16271 /* Bundle the converters */,
 				AB9D08A095C5EC4917C5085B /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -275,7 +275,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		BB4D208A7471D9172DB16271 /* Bundle ffmpeg and ffprobe */ = {
+		BB4D208A7471D9172DB16271 /* Bundle the converters */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -283,17 +283,21 @@
 			inputPaths = (
 				"$(SRCROOT)/vendor/binaries/ffmpeg",
 				"$(SRCROOT)/vendor/binaries/ffprobe",
+				"$(SRCROOT)/vendor/binaries/cjxl",
+				"$(SRCROOT)/vendor/binaries/djxl",
 				"$(SRCROOT)/THIRD-PARTY-NOTICES.md",
 			);
-			name = "Bundle ffmpeg and ffprobe";
+			name = "Bundle the converters";
 			outputPaths = (
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/bin/ffmpeg",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/bin/ffprobe",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/bin/cjxl",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/bin/djxl",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/THIRD-PARTY-NOTICES.md",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
-			shellScript = "set -euo pipefail\n# Built by scripts/build-ffmpeg.sh. Signed here: Xcode signs the app and its frameworks, not programs among the resources.\nfor tool in ffmpeg ffprobe; do\n  source=\"$SRCROOT/vendor/binaries/$tool\"\n  target=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin/$tool\"\n  if [ ! -f \"$source\" ]; then\n    echo \"error: $source is missing. Run scripts/build-ffmpeg.sh first.\"\n    exit 1\n  fi\n  mkdir -p \"$(dirname \"$target\")\"\n  cp -f \"$source\" \"$target\"\n  chmod 755 \"$target\"\n  codesign --force --options runtime --timestamp=none --sign \"${EXPANDED_CODE_SIGN_IDENTITY:--}\" \"$target\"\ndone\ncp -f \"$SRCROOT/THIRD-PARTY-NOTICES.md\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/\"\n";
+			shellScript = "set -euo pipefail\n# Built by scripts/build-ffmpeg.sh. Signed here: Xcode signs the app and its frameworks, not programs among the resources.\nfor tool in ffmpeg ffprobe cjxl djxl; do\n  source=\"$SRCROOT/vendor/binaries/$tool\"\n  target=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin/$tool\"\n  if [ ! -f \"$source\" ]; then\n    echo \"error: $source is missing. Run scripts/build-ffmpeg.sh first.\"\n    exit 1\n  fi\n  mkdir -p \"$(dirname \"$target\")\"\n  cp -f \"$source\" \"$target\"\n  chmod 755 \"$target\"\n  codesign --force --options runtime --timestamp=none --sign \"${EXPANDED_CODE_SIGN_IDENTITY:--}\" \"$target\"\ndone\ncp -f \"$SRCROOT/THIRD-PARTY-NOTICES.md\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

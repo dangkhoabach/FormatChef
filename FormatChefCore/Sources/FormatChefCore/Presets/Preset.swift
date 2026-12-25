@@ -55,6 +55,8 @@ extension Preset {
         Preset(id: "heic", name: "HEIC", settings: ConversionSettings(format: .heic)),
         Preset(id: "webp", name: "WebP", settings: ConversionSettings(format: .webp)),
         Preset(id: "avif", name: "AVIF", settings: ConversionSettings(format: .avif)),
+        Preset(id: "jpeg-xl", name: "JPEG XL", settings: ConversionSettings(format: .jxl)),
+        Preset(id: "jpeg-xl-lossless", name: "JPEG XL, nothing lost", settings: ConversionSettings(format: .jxl, image: ImageSettings(lossless: true))),
         Preset(id: "tiff", name: "TIFF", settings: ConversionSettings(format: .tiff)),
         Preset(id: "web-image", name: "Image for the web", settings: ConversionSettings(
             format: .webp, image: ImageSettings(resize: .longSide(1920), quality: 80, keepsMetadata: false))),

@@ -6,7 +6,7 @@ enum FileIntake {
     /// Extensions macOS has no type for, or not one that says "film" or "sound".
     private static let known: Set<String> = [
         "mkv", "mka", "webm", "flv", "f4v", "avi", "wmv", "asf", "vob", "ogv", "ogg", "oga", "opus", "rm", "rmvb", "mts", "m2ts", "ts", "mxf",
-        "divx", "wma", "ape", "wv", "tta", "dts", "ac3", "eac3", "mpc", "amr", "spx", "dv", "3gp", "3g2", "avif", "webp", "heic", "flac",
+        "divx", "wma", "ape", "wv", "tta", "dts", "ac3", "eac3", "mpc", "amr", "spx", "dv", "3gp", "3g2", "avif", "webp", "heic", "jxl", "flac",
     ]
 
     /// A file dropped by itself is always taken, so that the list can say what is wrong with it.

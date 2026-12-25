@@ -24,7 +24,9 @@ else to install, and nothing leaves your Mac.
 - **Encodes only when it has to.** A file that already is what you asked for is only repacked, in
   seconds and without losing anything.
 - **Cuts.** Pick the part to keep on a strip of the film: to the frame, or fast without encoding,
-  where it shows the key frame the cut will really start at.
+  where it shows the key frame the cut will really start at. Keep several parts and leave out what is
+  between them, as one file or as a file for each. Or divide a long recording into equal parts, or
+  into one file every so many minutes.
 - **Crops.** Draw a frame over the picture, free or in a shape such as 1 : 1 or 9 : 16, or type the
   pixels. For films, moving pictures and photos.
 - **Joins.** Several films or sounds into one, each as it was cut and cropped. Films of another
@@ -36,7 +38,15 @@ else to install, and nothing leaves your Mac.
 - **Subtitles.** Add SRT, ASS or VTT as a track, or draw it onto the picture. Old encodings of
   Vietnamese are recognised.
 - **Moving and still pictures.** Parts of a video as GIF or animated WebP. Pictures in batches to
-  JPEG, PNG, HEIC, AVIF, WebP and TIFF, resized, with or without the camera and place in them.
+  JPEG, PNG, HEIC, AVIF, WebP, JPEG XL and TIFF, resized, with or without the camera and place in
+  them.
+- **JPEG XL without loss.** A JPEG is packed about a fifth smaller, and FormatChef can give the very
+  same file back, byte for byte; it checks that before it says it is done.
+- **Names your way.** Name new files after the original, the date, the size, the codec, the preset or
+  a number, such as `{date} {name} ({size})`.
+- **More for ffmpeg.** Add arguments and filters of your own to any preset, such as
+  `-vf hue=s=0 -metadata title="Summer"`. What could read or write another file is refused, so a preset
+  from elsewhere can't do that either.
 - **HDR.** Kept where the codec can hold it, turned into ordinary colour where it can't.
 - **A queue you can leave alone.** Pause, go on, cancel, try again, change the order. The Mac stays
   awake while it works, and the menu bar shows how long it still takes. What isn't done yet is in
@@ -95,7 +105,9 @@ Applications.
 - No video is downloaded, no copy protection is removed, and DVDs and Blu-rays are not read.
 - Dolby Vision and HDR10+ data are not carried over; the HDR10 or HLG picture is.
 - A conversion that is stopped, or cut off by quitting, starts over from the beginning.
-- Joined files are always encoded again, and get the picture size of the first.
+- Joined files, and parts put together, are always encoded again. Joined files get the picture size
+  of the first.
+- JPEG XL opens on macOS 14 and later, and not in every browser and app elsewhere.
 - Folders are watched while FormatChef runs, not the folders inside them.
 
 ## How it works
@@ -108,14 +120,15 @@ Applications.
 - **`FormatChefAction`**: Finder's Quick Action, which only hands the files to the app.
 - **ffmpeg and ffprobe** are separate programs inside the app, built from pinned sources by
   [`scripts/build-ffmpeg.sh`](scripts/build-ffmpeg.sh) without GPL or nonfree parts. Still pictures
-  go through macOS's ImageIO, and libwebp for WebP.
+  go through macOS's ImageIO, libwebp writes WebP, and libjxl's **cjxl and djxl**, built by the same
+  script, write JPEG XL.
 
 ## Build from source
 
 Requirements: Xcode 26 or later.
 
 ```zsh
-./scripts/build-ffmpeg.sh                  # about ten minutes, once
+./scripts/build-ffmpeg.sh                  # about twelve minutes, once
 cp Local.xcconfig.example Local.xcconfig   # then pick a signing identity in it
 open FormatChef.xcodeproj
 ```
@@ -166,6 +179,6 @@ The films in the pictures are [Sintel](https://durian.blender.org),
 
 ## License
 
-[MIT](LICENSE) for the source code. FFmpeg and the libraries in it have licences of their own,
+[MIT](LICENSE) for the source code. FFmpeg, libjxl and the libraries in them have licences of their own,
 the LGPL among them: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The FormatChef name and
 app icon are not covered by the license; use your own for a fork.

@@ -5,7 +5,7 @@ logs
 # Local signing identity for this machine (CODE_SIGN_IDENTITY) — never commit
 Local.xcconfig
 
-# ffmpeg and ffprobe, built by scripts/build-ffmpeg.sh from pinned sources
+# ffmpeg, ffprobe, cjxl and djxl, built by scripts/build-ffmpeg.sh from pinned sources
 vendor/
 
 # Local build output — reproducible

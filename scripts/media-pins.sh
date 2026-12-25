@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Pinned versions and checksums of ffmpeg, the libraries linked into it, and
-# the tools that build them. Sourced by build-ffmpeg.sh, pack-ffmpeg-sources.sh
+# Pinned versions and checksums of ffmpeg, the JPEG XL programs, the libraries
+# linked into them, and the tools that build them. Sourced by build-ffmpeg.sh, pack-ffmpeg-sources.sh
 # and release.sh, so they can't drift apart.
 #
 # Only variable assignments here: this is sourced, never run.
@@ -53,10 +53,26 @@ HARFBUZZ_VERSION="15.2.0"
 HARFBUZZ_URL="https://github.com/harfbuzz/harfbuzz/releases/download/$HARFBUZZ_VERSION/harfbuzz-$HARFBUZZ_VERSION.tar.xz"
 HARFBUZZ_SHA256="e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb"
 
+# libjxl's cjxl and djxl, which write JPEG XL (BSD): macOS only reads it.
+# Linked into them: Highway (BSD), Brotli (MIT) and Little CMS (MIT).
+JXL_VERSION="0.13.0"
+JXL_URL="https://github.com/libjxl/libjxl/archive/refs/tags/v$JXL_VERSION.tar.gz"
+JXL_SHA256="24d18c9af2d1f5a17730b3f8d3f70a5c16e5ac303f5d9d5fe9dc00cf7ca82af2"
+HIGHWAY_VERSION="1.4.0"
+HIGHWAY_URL="https://github.com/google/highway/archive/refs/tags/$HIGHWAY_VERSION.tar.gz"
+HIGHWAY_SHA256="e72241ac9524bb653ae52ced768b508045d4438726a303f10181a38f764a453c"
+BROTLI_VERSION="1.2.1"
+BROTLI_URL="https://github.com/google/brotli/archive/refs/tags/v$BROTLI_VERSION.tar.gz"
+BROTLI_SHA256="98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f"
+LCMS_VERSION="2.20"
+LCMS_URL="https://downloads.sourceforge.net/project/lcms/lcms/$LCMS_VERSION/lcms2-$LCMS_VERSION.tar.gz"
+LCMS_SHA256="18ff5504fa9cc8a2b1f3591180d90ead16c8a2ea78e530523b46eab70e1ca6b9"
+
 # Used only while building, never bundled: NASM assembles the Intel code,
 # Meson, Ninja and CMake build some of the libraries, pkgconf tells ffmpeg's
 # configure where they are.
-NASM_URL="https://www.nasm.us/pub/nasm/releasebuilds/3.02/nasm-3.02.tar.xz"
+# From a mirror: nasm.us turns away GitHub's build machines now and then.
+NASM_URL="https://ftp.osuosl.org/pub/blfs/conglomeration/nasm/nasm-3.02.tar.xz"
 NASM_SHA256="87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d"
 # Meson 1.11 is the last to run on the python3 Xcode brings (3.9); 1.12 needs 3.10.
 MESON_URL="https://github.com/mesonbuild/meson/releases/download/1.11.2/meson-1.11.2.tar.gz"

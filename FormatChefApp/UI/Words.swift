@@ -65,7 +65,7 @@ enum Words {
     static func size(_ size: PixelSize) -> String { "\(size.width) × \(size.height)" }
 
     /// "MOV · HEVC 10-bit · 3840 × 2160 · 12:04"
-    static func summary(_ info: MediaInfo, of file: URL) -> String {
+    static func summary(_ info: MediaInfo, of file: URL, showsLength: Bool = true) -> String {
         var parts = [file.pathExtension.uppercased()]
         if info.kind == .image {
             if let size = info.imageSize { parts.append(Self.size(size)) }
@@ -78,17 +78,23 @@ enum Words {
                 parts.append("\(number(Double(audio.sampleRate) / 1000)) kHz")
                 parts.append(channels(audio.channels))
             }
-            if let duration = info.duration { parts.append(Timecode.text(duration, isRough: true)) }
+            if showsLength, let duration = info.duration { parts.append(Timecode.text(duration, isRough: true)) }
         }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// Of joined files how many there are, and how long they are together.
     static func summary(_ job: ConversionJob, _ info: MediaInfo) -> String {
+        if let number = job.options.partNumber, let cut = job.options.cut {
+            return [String(localized: "Part \(number)", bundle: AppLocale.bundle), range(cut), summary(info, of: job.source, showsLength: false)].joined(separator: " · ")
+        }
         guard job.isJoined else { return summary(info, of: job.source) }
         let length = info.duration.map { Timecode.text($0, isRough: true) }
         return [String(localized: "\(job.options.joined.count) files, joined", bundle: AppLocale.bundle), info.video.map { size($0.size) }, length].compactMap { $0 }.joined(separator: " · ")
     }
+
+    /// "0:30 – 1:00"
+    static func range(_ cut: TimeRangeCut) -> String { "\(Timecode.text(cut.start, isRough: true)) – \(Timecode.text(cut.end, isRough: true))" }
 
     static func track(_ track: AudioStream, number: Int) -> String {
         let language = track.language.flatMap { $0 == "und" ? nil : locale.localizedString(forLanguageCode: $0) }
@@ -116,12 +122,12 @@ enum Words {
             var parts = [settings.format.name, codec(settings.video.codec)]
             if let side = settings.video.maxShortSide { parts.append("\(side)p") }
             parts.append(settings.format == .webm ? "Opus" : settings.video.codec == .proRes ? "PCM" : "AAC")
-            return (parts + [loudness(settings), speed(settings)].compactMap { $0 }).joined(separator: " · ")
+            return (parts + [loudness(settings), speed(settings), own(settings)].compactMap { $0 }).joined(separator: " · ")
         case .audio:
-            return [settings.format.name, settings.audio.bitRate.flatMap { settings.format.isLossless ? nil : "\($0) kbps" }, loudness(settings), speed(settings)]
+            return [settings.format.name, settings.audio.bitRate.flatMap { settings.format.isLossless ? nil : "\($0) kbps" }, loudness(settings), speed(settings), own(settings)]
                 .compactMap { $0 }.joined(separator: " · ")
         case .animation:
-            return (["\(settings.format.name)", "\(settings.animation.maxLongSide) px", "\(number(settings.animation.frameRate)) fps"] + [speed(settings)].compactMap { $0 }).joined(separator: " · ")
+            return (["\(settings.format.name)", "\(settings.animation.maxLongSide) px", "\(number(settings.animation.frameRate)) fps"] + [speed(settings), own(settings)].compactMap { $0 }).joined(separator: " · ")
         case .image:
             var parts = [settings.format.name]
             switch settings.image.resize {
@@ -129,7 +135,9 @@ enum Words {
             case .longSide(let side): parts.append("\(side) px")
             case .percent(let percent): parts.append("\(percent)%")
             }
-            if !settings.format.isLossless { parts.append(String(localized: "quality \(settings.image.quality)", bundle: AppLocale.bundle)) }
+            if settings.format == .jxl, settings.image.lossless == true {
+                parts.append(String(localized: "nothing lost", bundle: AppLocale.bundle))
+            } else if !settings.format.isLossless { parts.append(String(localized: "quality \(settings.image.quality)", bundle: AppLocale.bundle)) }
             return parts.joined(separator: " · ")
         }
     }
@@ -137,7 +145,37 @@ enum Words {
     private static func speed(_ settings: ConversionSettings) -> String? { settings.speed.map { "\(number($0, digits: 2))×" } }
     private static func loudness(_ settings: ConversionSettings) -> String? { settings.audio.loudness.map { "\(number($0).replacingOccurrences(of: "-", with: "−")) LUFS" } }
 
+    private static func own(_ settings: ConversionSettings) -> String? { settings.ffmpegArguments.map { _ in "+ ffmpeg" } }
+
+    // MARK: - What a name is made of
+
+    static func place(_ place: NameTemplate.Place) -> String {
+        let bundle = AppLocale.bundle
+        return switch place {
+        case .name: String(localized: "Name of the original", bundle: bundle)
+        case .created: String(localized: "Day the original was made", bundle: bundle)
+        case .date: String(localized: "Today's date", bundle: bundle)
+        case .time: String(localized: "Time", bundle: bundle)
+        case .preset: String(localized: "Preset", bundle: bundle)
+        case .format: String(localized: "Format", bundle: bundle)
+        case .codec: String(localized: "Codec", bundle: bundle)
+        case .size: String(localized: "Size of the picture", bundle: bundle)
+        case .number: String(localized: "Number, counted from 01", bundle: bundle)
+        }
+    }
+
     // MARK: - Why not
+
+    static func problem(_ problem: ExtraArguments.Problem) -> String {
+        let bundle = AppLocale.bundle
+        return switch problem {
+        case .openQuote: String(localized: "A quotation mark is never closed.", bundle: bundle)
+        case .notAnOption(let word): String(localized: "“\(word)” isn't an option. Options start with a hyphen, and text with spaces needs quotation marks.", bundle: bundle)
+        case .valueMissing(let option): String(localized: "\(option) needs a value after it.", bundle: bundle)
+        case .optionNotAllowed(let option): String(localized: "\(option) can't be used here: it reads or writes other files, or is something FormatChef decides itself.", bundle: bundle)
+        case .filterNotAllowed(let filter): String(localized: "The filter “\(filter)” can't be used here: it can reach other files, or isn't in FormatChef's ffmpeg.", bundle: bundle)
+        }
+    }
 
     static func reason(_ failure: ConversionFailure) -> String {
         let bundle = AppLocale.bundle
@@ -152,7 +190,8 @@ enum Words {
         case .cannotReachSize(let bytes): String(localized: "It doesn't get under \(size(bytes)). Cut it shorter, or leave out the sound.", bundle: bundle)
         case .diskFull: String(localized: "The disk filled up before it was finished. Make some room, then try again.", bundle: bundle)
         case .cannotWrite(let folder): String(localized: "Nothing can be written in “\((folder as NSString).lastPathComponent)”. Choose another folder below.", bundle: bundle)
-        case .encoder(let message): String(localized: "ffmpeg gave up: \(message)", bundle: bundle)
+        case .arguments(let problem): String(localized: "Your arguments for ffmpeg: \(Self.problem(problem))", bundle: bundle)
+        case .encoder(let message): String(localized: "The encoder gave up: \(message)", bundle: bundle)
         case .toolMissing: String(localized: "A part of FormatChef is missing. Install it again.", bundle: bundle)
         }
     }
@@ -164,6 +203,9 @@ enum Words {
     /// Why a file can't become what is chosen for it.
     static func misfit(_ job: ConversionJob) -> String {
         let bundle = AppLocale.bundle, name = job.settings.format.name
+        if job.options.parts != nil, job.settings.format.family == .video, job.info?.video != nil {
+            return String(localized: "Parts that are put together have to be encoded. Choose another codec than As it is.", bundle: bundle)
+        }
         if job.isJoined, job.settings.format.family == .video, job.info?.video != nil {
             return String(localized: "Joined files have to be encoded. Choose another codec than As it is.", bundle: bundle)
         }
@@ -196,6 +238,7 @@ extension Preset {
         case "smallest": "arrow.down.to.line"
         case "older-devices": "tv"
         case "editing": "film"
+        case "jpeg-xl-lossless": "archivebox"
         case "web", "web-image": "globe"
         case "container-only": "shippingbox"
         case _ where id.hasPrefix("under-"): "scalemass"

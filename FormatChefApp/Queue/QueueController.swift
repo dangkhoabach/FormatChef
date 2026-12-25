@@ -32,6 +32,7 @@ final class QueueController {
         list.removeLeftovers()
         queue = ConversionQueue(tools: tools, temporaryFiles: list)
         store = QueueStore(file: saved, queue: queue)
+        queue.presetName = { presets.preset($0)?.title }
         queue.onFinished = { [weak self] in self?.finished() }
         queue.onStartedByItself = { [weak self] in self?.updateActivity() }
     }
@@ -89,6 +90,7 @@ final class QueueController {
 
     private func useSettings() {
         queue.folder = settings.folder
+        queue.nameTemplate = settings.settings.nameTemplate.map(NameTemplate.init) ?? .standard
         for kind in MediaKind.allCases { queue.presets[kind] = preset(for: kind) }
     }
 
@@ -158,6 +160,12 @@ final class QueueController {
         if !parts.isEmpty { selection = Set(parts.map(\.id)) }
     }
 
+    /// One file for each part of it.
+    func divide(_ id: UUID, into parts: [TimeRangeCut]) {
+        let divided = queue.divide(id, into: parts)
+        if !divided.isEmpty { selection = Set(divided.map(\.id)) }
+    }
+
     // MARK: - Presets
 
     func preset(for kind: MediaKind) -> Preset {
@@ -171,13 +179,13 @@ final class QueueController {
     // MARK: - Running
 
     func start(_ ids: Set<UUID>? = nil) {
-        queue.folder = settings.folder
+        useSettings()
         if let ids { queue.start(ids) } else { queue.start() }
         updateActivity()
     }
 
     func retry(_ ids: Set<UUID>) {
-        queue.folder = settings.folder
+        useSettings()
         queue.retry(ids)
         updateActivity()
     }

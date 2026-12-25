@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Packs the sources of the bundled ffmpeg and ffprobe, and of every library
-# linked into them, into release-output/FormatChef-ffmpeg-sources-<version>.tar:
+# Packs the sources of the bundled ffmpeg, ffprobe, cjxl and djxl, and of every
+# library linked into them, into release-output/FormatChef-ffmpeg-sources-<version>.tar:
 # the pinned tarballs as they were published, with the scripts that build them.
 # Each release carries it, as the LGPL asks.
 #
@@ -18,7 +18,7 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$DOWNLOADS" "$STAGE/$NAME/scripts" release-output
 
 # Linked in: these have to be offered. The build tools are downloaded by the script.
-for library in FFMPEG LAME DAV1D SVTAV1 VPX OPUS WEBP ASS FREETYPE FRIBIDI HARFBUZZ; do
+for library in FFMPEG LAME DAV1D SVTAV1 VPX OPUS WEBP ASS FREETYPE FRIBIDI HARFBUZZ JXL HIGHWAY BROTLI LCMS; do
   url_name="${library}_URL" sha_name="${library}_SHA256" version_name="${library}_VERSION"
   url=${!url_name} sha=${!sha_name}
   file="$DOWNLOADS/$(basename "$url")"
@@ -29,7 +29,7 @@ for library in FFMPEG LAME DAV1D SVTAV1 VPX OPUS WEBP ASS FREETYPE FRIBIDI HARFB
   }
   # Some tarballs are named after the version alone.
   name=$(basename "$url")
-  case $name in v[0-9]*) name="$(tr '[:upper:]' '[:lower:]' <<<"$library")-${!version_name}.${name#*"${!version_name}".}" ;; esac
+  case $name in v[0-9]*|[0-9]*) name="$(tr '[:upper:]' '[:lower:]' <<<"$library")-${!version_name}.${name#*"${!version_name}".}" ;; esac
   cp "$file" "$STAGE/$NAME/$name"
 done
 cp scripts/media-pins.sh scripts/build-ffmpeg.sh "$STAGE/$NAME/scripts/"

@@ -117,11 +117,13 @@ public struct MediaInfo: Hashable, Codable, Sendable {
     public var subtitles: [SubtitleStream]
     /// Of a picture.
     public var imageSize: PixelSize?
+    /// A JPEG XL that a JPEG was packed into: that very file can be had back.
+    public var holdsJPEG: Bool?
 
     public init(
         kind: MediaKind, formatName: String = "", fileSize: Int64 = 0, duration: Double? = nil, startTime: Double = 0,
         video: VideoStream? = nil, coverIndex: Int? = nil, audio: [AudioStream] = [], subtitles: [SubtitleStream] = [],
-        imageSize: PixelSize? = nil
+        imageSize: PixelSize? = nil, holdsJPEG: Bool? = nil
     ) {
         self.kind = kind
         self.formatName = formatName
@@ -133,10 +135,16 @@ public struct MediaInfo: Hashable, Codable, Sendable {
         self.audio = audio
         self.subtitles = subtitles
         self.imageSize = imageSize
+        self.holdsJPEG = holdsJPEG
     }
 }
 
 extension MediaInfo {
+    /// Whether the JPEG this JPEG XL was made from can be had back: only when nothing about it is to change.
+    public func canGiveJPEGBack(_ settings: ConversionSettings, crop: CropArea?) -> Bool {
+        holdsJPEG == true && settings.format == .jpeg && settings.image.resize == .original && crop == nil && settings.image.keepsMetadata
+    }
+
     /// What several files are as one: as long as all of them, with the picture and the sound of the first.
     static func joined(_ parts: [JoinedPart]) -> MediaInfo {
         var info = parts[0].info

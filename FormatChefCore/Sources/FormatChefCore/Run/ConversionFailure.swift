@@ -17,9 +17,11 @@ public enum ConversionFailure: Error, Hashable, Sendable {
     case cannotReachSize(bytes: Int64)
     case diskFull
     case cannotWrite(folder: String)
-    /// ffmpeg ended with an error; its last line.
+    /// The arguments of one's own can't be used.
+    case arguments(ExtraArguments.Problem)
+    /// The program that encodes ended with an error; its last line.
     case encoder(message: String)
-    /// The bundled ffmpeg is not there.
+    /// One of the bundled programs is not there.
     case toolMissing
 
     /// Reads the reason out of what ffmpeg wrote before it gave up.

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the ffmpeg and ffprobe bundled in Contents/Resources/bin from pinned
-# sources (scripts/media-pins.sh) into vendor/binaries/: each one file holding
-# an arm64 and an x86_64 build. release.sh splits them, one chip per disk image.
+# Builds the programs bundled in Contents/Resources/bin from pinned sources
+# (scripts/media-pins.sh) into vendor/binaries/: ffmpeg and ffprobe, and cjxl
+# and djxl for JPEG XL. Each is one file holding an arm64 and an x86_64 build;
+# release.sh splits them, one chip per disk image.
 #
 # LGPL only: no --enable-gpl, no nonfree parts, nothing found on the Mac by
 # itself (--disable-autodetect). H.264, HEVC and ProRes are encoded by Apple's
@@ -24,12 +25,13 @@ ROOT=$PWD
 WORK="$ROOT/build/ffmpeg"
 OUT="$ROOT/vendor/binaries"
 PROGRAMS=(ffmpeg ffprobe)
+JXL_PROGRAMS=(cjxl djxl)
 DEPLOYMENT_TARGET="14.0"
 JOBS=$(sysctl -n hw.ncpu)
 ARCHS=(arm64 x86_64)
 
 STAMP=$(cat scripts/media-pins.sh scripts/build-ffmpeg.sh | shasum -a 256 | awk '{print $1}')
-if [ -x "$OUT/ffmpeg" ] && [ -x "$OUT/ffprobe" ] && [ "$(cat "$OUT/stamp" 2>/dev/null)" = "$STAMP" ]; then
+if [ -x "$OUT/ffmpeg" ] && [ -x "$OUT/ffprobe" ] && [ -x "$OUT/cjxl" ] && [ -x "$OUT/djxl" ] && [ "$(cat "$OUT/stamp" 2>/dev/null)" = "$STAMP" ]; then
   echo "  ffmpeg: up to date ($("$OUT/ffmpeg" -version | head -1))"
   exit 0
 fi
@@ -75,6 +77,10 @@ unpack ass "$ASS_URL" "$ASS_SHA256"
 unpack freetype "$FREETYPE_URL" "$FREETYPE_SHA256"
 unpack fribidi "$FRIBIDI_URL" "$FRIBIDI_SHA256"
 unpack harfbuzz "$HARFBUZZ_URL" "$HARFBUZZ_SHA256"
+unpack jxl "$JXL_URL" "$JXL_SHA256"
+unpack highway "$HIGHWAY_URL" "$HIGHWAY_SHA256"
+unpack brotli "$BROTLI_URL" "$BROTLI_SHA256"
+unpack lcms "$LCMS_URL" "$LCMS_SHA256"
 unpack nasm "$NASM_URL" "$NASM_SHA256"
 unpack meson "$MESON_URL" "$MESON_SHA256"
 unpack ninja "$NINJA_URL" "$NINJA_SHA256"
@@ -119,7 +125,7 @@ for arch in "${ARCHS[@]}"; do
   prefix="$WORK/$arch-prefix"
   build="$WORK/$arch"
   rm -rf "$prefix" "$build"
-  mkdir -p "$build"/{lame,opus,webp,vpx,ass,ffmpeg}
+  mkdir -p "$build"/{lame,opus,webp,vpx,ass,lcms,ffmpeg}
   case $arch in
     arm64) host=aarch64-apple-darwin cpu=aarch64 ;;
     x86_64) host=x86_64-apple-darwin cpu=x86_64 ;;
@@ -172,6 +178,17 @@ CROSS
     )
   }
 
+  cmake_library() {
+    local name=$1
+    shift
+    quiet cmake -S "$WORK/src/$name" -B "$build/$name" -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
+      -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR="$arch" -DCMAKE_OSX_ARCHITECTURES="$arch" \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET" -DCMAKE_PREFIX_PATH="$prefix" \
+      -DCMAKE_C_FLAGS="-ffile-prefix-map=$WORK=." -DCMAKE_CXX_FLAGS="-ffile-prefix-map=$WORK=." \
+      -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF "$@"
+  }
+
   echo "==> dav1d $DAV1D_VERSION for $arch"
   meson_library dav1d -Denable_tools=false -Denable_tests=false
 
@@ -186,12 +203,7 @@ CROSS
     --disable-gl --disable-sdl --disable-wic --enable-libwebpmux --disable-libwebpextras
 
   echo "==> SVT-AV1 $SVTAV1_VERSION for $arch"
-  quiet cmake -S "$WORK/src/svtav1" -B "$build/svtav1" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
-    -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR="$arch" -DCMAKE_OSX_ARCHITECTURES="$arch" \
-    -DCMAKE_OSX_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET" -DCMAKE_ASM_NASM_COMPILER=nasm \
-    -DCMAKE_C_FLAGS="-ffile-prefix-map=$WORK=." -DCMAKE_CXX_FLAGS="-ffile-prefix-map=$WORK=." \
-    -DBUILD_SHARED_LIBS=OFF -DBUILD_APPS=OFF -DBUILD_TESTING=OFF -DSVT_AV1_LTO=OFF
+  cmake_library svtav1 -DCMAKE_ASM_NASM_COMPILER=nasm -DBUILD_APPS=OFF -DSVT_AV1_LTO=OFF
   quiet ninja -C "$build/svtav1" install
 
   # libvpx keeps its configure line in the library, so its prefix is relative.
@@ -212,6 +224,20 @@ CROSS
   meson_library fribidi -Ddocs=false -Dtests=false -Dbin=false
   meson_library harfbuzz -Dauto_features=disabled -Dtests=disabled -Ddocs=disabled -Dutilities=disabled
   configure_library ass --disable-fontconfig --disable-libunibreak --disable-test --disable-profile
+
+  # Built without the libraries for other picture formats: FormatChef hands the
+  # programs plain pixels, or a JPEG to pack without loss.
+  echo "==> libjxl $JXL_VERSION with Highway, Brotli and Little CMS for $arch"
+  cmake_library brotli
+  quiet ninja -C "$build/brotli" install
+  cmake_library highway -DHWY_ENABLE_TESTS=OFF -DHWY_ENABLE_EXAMPLES=OFF -DHWY_ENABLE_CONTRIB=OFF
+  quiet ninja -C "$build/highway" install
+  configure_library lcms --without-jpeg --without-tiff
+  cmake_library jxl -DJPEGXL_VERSION="$JXL_VERSION" \
+    -DJPEGXL_FORCE_SYSTEM_BROTLI=ON -DJPEGXL_FORCE_SYSTEM_HWY=ON -DJPEGXL_FORCE_SYSTEM_LCMS2=ON \
+    -DJPEGXL_ENABLE_{SKCMS,SJPEG,OPENEXR,JPEGLI,DOXYGEN,MANPAGES,BENCHMARK,EXAMPLES,JNI,PLUGINS,DEVTOOLS}=OFF \
+    -DJPEGXL_BUNDLE_LIBPNG=OFF -DCMAKE_DISABLE_FIND_PACKAGE_{PNG,JPEG,GIF}=ON
+  quiet ninja -C "$build/jxl" "${JXL_PROGRAMS[@]}"
 
   # Built inside its own copy of the source and pointed at the libraries by a
   # relative path: ffmpeg -buildconf shows its configure line to anyone, so it
@@ -237,18 +263,23 @@ CROSS
       --enable-libopus --enable-libwebp --enable-libass
     quiet make -j"$JOBS" "${PROGRAMS[@]}"
   )
-  for program in "${PROGRAMS[@]}"; do
-    strip -x "$build/ffmpeg/$program"
-    [ "$(lipo -archs "$build/ffmpeg/$program")" = "$arch" ] || {
+  mkdir "$build/bin"
+  for program in "${PROGRAMS[@]}"; do cp "$build/ffmpeg/$program" "$build/bin/"; done
+  for program in "${JXL_PROGRAMS[@]}"; do cp "$build/jxl/tools/$program" "$build/bin/"; done
+  for program in "${PROGRAMS[@]}" "${JXL_PROGRAMS[@]}"; do
+    strip -x "$build/bin/$program"
+    [ "$(lipo -archs "$build/bin/$program")" = "$arch" ] || {
       echo "Error: the $arch $program is not $arch only." >&2
       exit 1
     }
   done
 done
 
-for program in "${PROGRAMS[@]}"; do
-  lipo -create "$WORK/arm64/ffmpeg/$program" "$WORK/x86_64/ffmpeg/$program" -output "$OUT/$program"
+for program in "${PROGRAMS[@]}" "${JXL_PROGRAMS[@]}"; do
+  lipo -create "$WORK/arm64/bin/$program" "$WORK/x86_64/bin/$program" -output "$OUT/$program"
   chmod +x "$OUT/$program"
+done
+for program in "${PROGRAMS[@]}"; do
   # A GPL or nonfree part could not be shipped the way the app ships ffmpeg.
   if "$OUT/$program" -hide_banner -buildconf | grep -qE -- '--enable-(gpl|nonfree|version3)'; then
     echo "Error: $program was configured with GPL, nonfree or version 3 parts." >&2
@@ -258,6 +289,8 @@ for program in "${PROGRAMS[@]}"; do
     echo "Error: $program can open network connections." >&2
     exit 1
   fi
+done
+for program in "${PROGRAMS[@]}" "${JXL_PROGRAMS[@]}"; do
   # Only what comes with macOS may be linked dynamically.
   if otool -L "$OUT/$program" | grep '^	' | grep -vqE '^	(/usr/lib/|/System/Library/)'; then
     echo "Error: $program needs a library that is not part of macOS." >&2
@@ -269,4 +302,4 @@ for program in "${PROGRAMS[@]}"; do
   fi
 done
 echo "$STAMP" > "$OUT/stamp"
-echo "  ffmpeg: $("$OUT/ffmpeg" -version | head -1) ($(lipo -archs "$OUT/ffmpeg"), with ffprobe)"
+echo "  ffmpeg: $("$OUT/ffmpeg" -version | head -1) ($(lipo -archs "$OUT/ffmpeg"), with ffprobe, cjxl and djxl)"

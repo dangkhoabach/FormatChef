@@ -1,3 +1,4 @@
+import FormatChefCore
 import SwiftUI
 import UserNotifications
 
@@ -24,6 +25,7 @@ struct SettingsView: View {
             Section("Files") {
                 LabeledContent { FolderMenu() } label: { Text("New files go") }
                 Text("The original is never changed, moved or deleted. When there is a file of the same name, the new one gets a number.").caption()
+                NameRow()
                 Toggle("Tell me when everything is done", isOn: Binding(get: { store.settings.notifies }, set: { setNotifies($0) }))
                 if notificationsAreRefused {
                     HStack(alignment: .firstTextBaseline) {
@@ -72,7 +74,7 @@ struct SettingsView: View {
             }
 
             Section("Third-Party Software") {
-                Text("FFmpeg does the work on video and sound. It and the libraries in it have licences of their own.").caption()
+                Text("FFmpeg does the work on video and sound, and libjxl writes JPEG XL. They and the libraries in them have licences of their own.").caption()
                 HStack {
                     Spacer()
                     Button("Show Licences…") { isShowingLicences = true }
@@ -154,5 +156,49 @@ private struct LicencesSheet: View {
         }
         .frame(width: 660, height: 500)
         .background(Theme.window)
+    }
+}
+
+/// How new files are named, with an example of it.
+private struct NameRow: View {
+    private let store = SettingsStore.shared
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 8) {
+                TextField("", text: $text, prompt: Text(verbatim: NameTemplate.standard.text))
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    .multilineTextAlignment(.leading)
+                    .autocorrectionDisabled()
+                    .frame(width: 260)
+                    .focused($isFocused)
+                    .accessibilityLabel("Named after")
+                Menu {
+                    ForEach(NameTemplate.Place.allCases, id: \.self) { place in
+                        Button { text += (text.isEmpty || text.hasSuffix(" ") ? "" : " ") + place.text } label: { Text(verbatim: "\(Words.place(place))  \(place.text)") }
+                    }
+                } label: { Text("Add") }
+                    .fixedSize()
+            }
+        } label: { Text("Named after") }
+            .onAppear { text = store.settings.nameTemplate ?? NameTemplate.standard.text }
+            .onChange(of: text) { _, new in
+                let isStandard = new.trimmingCharacters(in: .whitespaces).isEmpty || new == NameTemplate.standard.text
+                store.settings.nameTemplate = isStandard ? nil : new
+            }
+            // Left empty, it is the original's name again.
+            .onChange(of: isFocused) { _, isFocused in if !isFocused, text.trimmingCharacters(in: .whitespaces).isEmpty { text = NameTemplate.standard.text } }
+        Text("For example: \(example)").caption()
+    }
+
+    private var example: String {
+        let day = Date().formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits)", timeZone: .current, calendar: Calendar(identifier: .gregorian)))
+        return NameTemplate(text).baseName([
+            .name: String(localized: "Beach", bundle: AppLocale.bundle), .created: "2026-06-21", .date: day, .time: "14.30",
+            .preset: Preset.initial(for: .video).title, .format: "MP4", .codec: "H264", .size: "1920x1080", .number: "01",
+        ]) + ".mp4"
     }
 }

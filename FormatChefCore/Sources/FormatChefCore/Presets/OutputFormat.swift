@@ -5,7 +5,7 @@ public enum OutputFormat: String, Codable, Sendable, CaseIterable {
     case mp4, mov, mkv, webm
     case mp3, m4a, alac, opus, flac, wav, aiff
     case gif, animatedWebP
-    case jpeg, png, heic, avif, webp, tiff
+    case jpeg, png, heic, avif, webp, jxl, tiff
 
     public enum Family: String, Sendable, CaseIterable {
         case video, audio, animation, image
@@ -16,7 +16,7 @@ public enum OutputFormat: String, Codable, Sendable, CaseIterable {
         case .mp4, .mov, .mkv, .webm: .video
         case .mp3, .m4a, .alac, .opus, .flac, .wav, .aiff: .audio
         case .gif, .animatedWebP: .animation
-        case .jpeg, .png, .heic, .avif, .webp, .tiff: .image
+        case .jpeg, .png, .heic, .avif, .webp, .jxl, .tiff: .image
         }
     }
 
@@ -37,6 +37,7 @@ public enum OutputFormat: String, Codable, Sendable, CaseIterable {
         case .opus: "Opus"
         case .animatedWebP, .webp: "WebP"
         case .webm: "WebM"
+        case .jxl: "JPEG XL"
         default: rawValue.uppercased()
         }
     }

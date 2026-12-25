@@ -102,9 +102,9 @@ struct RenderTests {
         queue.apply(Preset.builtIn("mp3")!, to: [job("Forest").id])
         controller.selection = Set(queue.jobs.prefix(3).map(\.id))
         let film = job("Beach")
-        try await draw("cut", CutSheet(job: film, info: film.info!).themed(), NSSize(width: 760, height: 468))
+        try await draw("cut", CutSheet(job: film, info: film.info!).themed(), NSSize(width: 760, height: 508))
         queue.changeOptions(film.id) { $0.cut = TimeRangeCut(start: 12.5, end: 48, mode: .fast) }
-        try await draw("cut-fast", CutSheet(job: film, info: film.info!).themed(), NSSize(width: 760, height: 468))
+        try await draw("cut-fast", CutSheet(job: film, info: film.info!).themed(), NSSize(width: 760, height: 508))
         queue.changeOptions(film.id) { $0.cut = nil }
 
         try await draw("panel-idle", MenuBarPanelView(), NSSize(width: 360, height: 420))
@@ -185,6 +185,41 @@ struct RenderTests {
         try await page(.all, "joined", large)
         try await page(.all, "joined-small", small)
         try await inspector("joined", controller.selection.first!)
+        await queue.shutDown()
+        controller.remove(Set(queue.jobs.map(\.id)))
+    }
+
+    /// Several parts, names, arguments of one's own and JPEG XL.
+    @Test func renderParts() async throws {
+        let languageBefore = UserDefaults.standard.string(forKey: "languagePreference")
+        defer { UserDefaults.standard.set(languageBefore, forKey: "languagePreference") }
+        let folder = try Folder()
+        try await clip(folder.file("Match, second half.mov"), "-f lavfi -i gradients=s=1280x720:r=30:d=90:c0=0xd8e8b8:c1=0x47693b:nb_colors=2:speed=0.02 -f lavfi -i sine=440:d=90 -c:v h264_videotoolbox -b:v 5M -c:a aac_at")
+        try await clip(folder.file("Interview.wav"), "-f lavfi -i anoisesrc=d=3000:a=0.2 -ac 1 -ar 16000")
+        try await clip(folder.file("Photo.jpg"), "-f lavfi -i gradients=s=2400x1600:c0=0xf6e7a8:c1=0x414a86:nb_colors=2 -frames:v 1")
+        let controller = QueueController.shared, queue = controller.queue
+        controller.add([folder.url])
+        try await until { queue.jobs.count == 3 && queue.jobs.allSatisfy { $0.state == .ready } }
+        let job = { (name: String) in queue.jobs.first { $0.source.lastPathComponent.hasPrefix(name) }! }
+        let film = job("Match"), sound = job("Interview"), photo = job("Photo")
+        queue.assemble(film.id, from: [TimeRangeCut(start: 6, end: 21), TimeRangeCut(start: 30, end: 52), TimeRangeCut(start: 70, end: 84.5)])
+        try await draw("cut-parts", CutSheet(job: film, info: film.info!).themed(), NSSize(width: 760, height: 508))
+        try await draw("cut-sound", CutSheet(job: sound, info: sound.info!).themed(), NSSize(width: 760, height: 436))
+        queue.change([film.id]) { $0.ffmpegArguments = "-vf hue=s=0 -metadata title='Match'" }
+        controller.selection = [film.id]
+        try await draw("settings-of-parts", Inspector().themed(), NSSize(width: 272, height: 900))
+        for (name, text) in [("arguments", "-vf hue=s=0 -metadata title='Match'"), ("arguments-wrong", "-vf movie=x.mp4")] {
+            try await draw(name, ArgumentsEditor(text: text) { _ in }.themed(), NSSize(width: 360, height: 270))
+        }
+        queue.apply(Preset.builtIn("jpeg-xl-lossless")!, to: [photo.id])
+        controller.selection = [photo.id]
+        try await draw("settings-of-jxl", Inspector().themed(), NSSize(width: 272, height: 620))
+        SettingsStore.shared.settings.nameTemplate = "{date} {name} ({size})"
+        try await page(.settings, "settings-names", NSSize(width: 920, height: 1250))
+        SettingsStore.shared.settings.nameTemplate = nil
+        controller.divide(film.id, into: (0..<3).map { TimeRangeCut(start: Double($0) * 30, end: Double($0 + 1) * 30, mode: .fast) })
+        try await until { queue.jobs.filter { $0.options.partNumber != nil }.allSatisfy { $0.estimate != nil } }
+        try await page(.all, "divided", large)
         await queue.shutDown()
         controller.remove(Set(queue.jobs.map(\.id)))
     }

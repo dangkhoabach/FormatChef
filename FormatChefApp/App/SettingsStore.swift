@@ -11,6 +11,8 @@ struct AppSettings: Codable, Equatable {
     var presetIDs: [String: String] = [:]
     /// Where new files go; nil puts each beside its original.
     var folder: String?
+    /// How new files are named; nil for the name of the original.
+    var nameTemplate: String?
     /// Says so when everything asked for is done.
     var notifies = false
 
@@ -21,6 +23,7 @@ struct AppSettings: Codable, Equatable {
         version = (try? values.decode(Int.self, forKey: .version)) ?? Self.currentVersion
         presetIDs = (try? values.decode([String: String].self, forKey: .presetIDs)) ?? [:]
         folder = try? values.decode(String.self, forKey: .folder)
+        nameTemplate = try? values.decode(String.self, forKey: .nameTemplate)
         notifies = (try? values.decode(Bool.self, forKey: .notifies)) ?? false
     }
 }

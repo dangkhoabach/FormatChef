@@ -85,7 +85,7 @@ public enum CommandPlanner {
 
     /// Seconds the new file will last.
     public static func duration(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Double? {
-        (options.cut?.duration ?? info.duration).map { $0 / speed(info, settings: settings, options: options) }
+        (options.keptDuration ?? info.duration).map { $0 / speed(info, settings: settings, options: options) }
     }
 
     /// What has to be listened to first, to bring it to the loudness asked for.
@@ -135,13 +135,14 @@ public enum CommandPlanner {
 
     /// Whether the picture can go in as it is: asked for, or already all that the settings want.
     public static func keepsVideo(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Bool {
-        guard let video = info.video, settings.format.family == .video, options.joined.isEmpty else { return false }
+        guard let video = info.video, settings.format.family == .video, options.joined.isEmpty, options.parts == nil else { return false }
         let wanted = settings.video
         if wanted.codec == .copy || options.cut?.mode == .fast { return true }
         if case .burned = options.subtitles?.mode { return false }
         guard wanted.keepsMatchingVideo, case .quality = wanted.rate, options.cut == nil, options.crop == nil, settings.speed ?? 1 == 1, wanted.rotation == 0,
               settings.format.holdsVideo(video.codec), video.codec == ffmpegName(wanted.codec),
-              ["yuv420p", "yuvj420p"].contains(video.pixelFormat), !video.isInterlaced, !video.isHDR, video.hasSquarePixels
+              ["yuv420p", "yuvj420p"].contains(video.pixelFormat), !video.isInterlaced, !video.isHDR, video.hasSquarePixels,
+              settings.ffmpegArguments == nil || (try? ExtraArguments(settings.ffmpegArguments))?.needsEncoding != true
         else { return false }
         return video.size.shortSide <= wanted.maxShortSide ?? .max && video.frameRate <= (wanted.maxFrameRate ?? .infinity) + 0.01
     }
@@ -176,6 +177,7 @@ private struct Command {
     private var needsGraphics = false
     private var frameRate: Double?
     private var burned: URL?
+    private var extra = ExtraArguments()
 
     init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions, chip: EncoderChip, attempt: CommandPlanner.Attempt?, loudness: [SoundSource: Loudness]) {
         self.source = source
@@ -193,6 +195,7 @@ private struct Command {
     private var isJoined: Bool { !options.joined.isEmpty }
 
     mutating func build() throws -> CommandPlan {
+        do { extra = try ExtraArguments(settings.ffmpegArguments) } catch { throw ConversionFailure.arguments(error) }
         if isJoined {
             for part in options.joined { addInput(part.source, start: part.cut?.start, duration: part.cut?.duration) }
         } else {
@@ -222,7 +225,7 @@ private struct Command {
 
         var arguments = ["-nostdin", "-hide_banner", "-y"]
         if needsGraphics { arguments += ["-init_hw_device", "videotoolbox=gpu", "-filter_hw_device", "gpu"] }
-        arguments += inputs + (graph.isEmpty ? [] : ["-filter_complex", graph.joined(separator: ";")]) + output + ["-nostats", "-progress", "pipe:1", "-f", format.muxer]
+        arguments += inputs + (graph.isEmpty ? [] : ["-filter_complex", graph.joined(separator: ";")]) + output + extra.options + ["-nostats", "-progress", "pipe:1", "-f", format.muxer]
         return CommandPlan(
             arguments: arguments, encodesVideo: size != nil && !copies, copiesVideo: copies,
             duration: duration, outputSize: size, frameRate: frameRate, burnedSubtitles: burned
@@ -259,6 +262,10 @@ private struct Command {
                     "pad=\(size.width):\(size.height):(ow-iw)/2:(oh-ih)/2", "setsar=1",
                 ]
                 if video.isHDR, toSDR { filters += toSDRFilters() }
+                // Parts of one film: its subtitles count from the start of that film.
+                if options.parts != nil, let subtitles = options.subtitles, case .burned(let style) = subtitles.mode {
+                    filters += turn + burn(subtitles.file, style: style, from: part.cut?.start)
+                }
                 filters.append("format=\(toSDR || !video.isHDR ? "yuv420p" : "p010le")")
                 graph.append("[\(number):\(video.index)]\(filters.joined(separator: ","))[v\(number)]")
                 pads += "[v\(number)]"
@@ -319,15 +326,12 @@ private struct Command {
                 filters += ["scale=\(upright.width):\(upright.height):flags=lanczos", "setsar=1"]
             }
         }
-        switch wanted.rotation {
-        case 90: filters.append("transpose=clock")
-        case 180: filters += ["hflip", "vflip"]
-        case 270: filters.append("transpose=cclock")
-        default: break
-        }
+        // Where subtitles are drawn on each part, it is turned before that.
+        if burned == nil { filters += turn }
         if toSDR, !isJoined { filters += toSDRFilters() }
-        if let subtitles = options.subtitles, case .burned(let style) = subtitles.mode { filters += burn(subtitles.file, style: style) }
+        if burned == nil, let subtitles = options.subtitles, case .burned(let style) = subtitles.mode { filters += burn(subtitles.file, style: style, from: options.cut?.start) }
         if speed != 1 { filters += [retimed, "fps=\(Self.rate(frameRate))"] }
+        filters += extra.videoFilters
         let pixelFormat = switch wanted.codec {
         case .proRes: "p210le"
         case .hevc where deep: "p010le"
@@ -379,6 +383,10 @@ private struct Command {
     /// QuickTime plays HEVC only under this name.
     private func appleTag(_ codec: String) -> [String] { codec == "hevc" && format.isMP4Family ? ["-tag:v", "hvc1"] : [] }
 
+    private var turn: [String] {
+        switch settings.video.rotation { case 90: ["transpose=clock"]; case 180: ["hflip", "vflip"]; case 270: ["transpose=cclock"]; default: [] }
+    }
+
     private var retimed: String { "setpts=PTS/\(CommandPlanner.seconds(speed))" }
 
     /// In shares, since the picture may have pixels that aren't square; even, as the encoders ask for.
@@ -393,14 +401,14 @@ private struct Command {
         return ["format=p010le", "hwupload", "scale_vt=color_matrix=bt709:color_primaries=bt709:color_transfer=bt709", "hwdownload", "format=p010le"]
     }
 
-    private mutating func burn(_ file: URL, style: SubtitleStyle) -> [String] {
+    private mutating func burn(_ file: URL, style: SubtitleStyle, from start: Double?) -> [String] {
         burned = file
         // The font's name is the only free text; what would end the value or the filter is left out.
         let font = style.fontName.filter { !"',:;[]\\=%".contains($0) }
         let look = "FontName=\(font),FontSize=\(style.fontSize),Alignment=\(style.position == .bottom ? 2 : 8)"
         let filter = "subtitles=filename=\(CommandPlanner.burnedSubtitleName(for: file)):force_style='\(look)'"
         // The subtitles count from the start of the file, the frames from the start of the cut.
-        guard let start = options.cut?.start, start > 0 else { return [filter] }
+        guard let start, start > 0 else { return [filter] }
         return ["setpts=PTS+\(CommandPlanner.seconds(start))/TB", filter, "setpts=PTS-\(CommandPlanner.seconds(start))/TB"]
     }
 
@@ -424,6 +432,7 @@ private struct Command {
             if video.isHDR { filters += toSDRFilters() + ["format=yuv420p"] }
         }
         if speed != 1 { filters += [retimed, "fps=\(Self.rate(frameRate))"] }
+        filters += extra.videoFilters
         if format == .gif {
             // The 256 colours are picked from the clip itself.
             graph.append("\(isJoined ? "[picture]" : "[0:\(video.index)]")\((filters + ["split"]).joined(separator: ","))[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
@@ -463,10 +472,11 @@ private struct Command {
         }
     }
 
-    /// The joined sound at the speed asked for: no filter can be added to it once it has left the graph.
+    /// The joined sound at the speed asked for and with the filters asked for: no filter can be added to it once it has left the graph.
     private mutating func mapJoinedSound() -> String {
-        guard speed != 1 else { return "[sound]" }
-        graph.append("[sound]\(tempo.joined(separator: ","))[s]")
+        let filters = tempo + extra.audioFilters
+        guard !filters.isEmpty else { return "[sound]" }
+        graph.append("[sound]\(filters.joined(separator: ","))[s]")
         return "[s]"
     }
 
@@ -490,9 +500,9 @@ private struct Command {
 
     private func keepsTrack(_ track: AudioStream, copiesVideo: Bool) -> Bool {
         let wanted = settings.audio
-        guard attempt == nil, wanted.loudness == nil, speed == 1, format.holdsAudio(track.codec), options.cut?.mode != .exact else { return false }
+        guard attempt == nil, wanted.loudness == nil, speed == 1, extra.audioFilters.isEmpty, format.holdsAudio(track.codec), options.cut?.mode != .exact else { return false }
         if settings.video.codec == .copy { return true }
-        guard track.channels <= wanted.channels ?? .max, wanted.sampleRate == nil || wanted.sampleRate == track.sampleRate else { return false }
+        guard !extra.needsEncoding, track.channels <= wanted.channels ?? .max, wanted.sampleRate == nil || wanted.sampleRate == track.sampleRate else { return false }
         if settings.video.codec == .proRes { return track.codec.hasPrefix("pcm_") }
         guard track.codec == (format == .webm ? "opus" : "aac") else { return false }
         // Encoding a small track again only makes it worse.
@@ -528,6 +538,7 @@ private struct Command {
             }
             // Another file's sound keeps its own speed.
             if track != nil { filters += tempo }
+            filters += extra.audioFilters
         }
         if mixesDown { arguments += ["-ac\(codec)", String(most)] }
         // Opus names its surround layouts differently from most films.

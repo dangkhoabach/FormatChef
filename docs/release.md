@@ -28,8 +28,8 @@ and put its name in `Local.xcconfig`. The Team ID stays the same, and `release.s
 
 ## ffmpeg
 
-`scripts/build-ffmpeg.sh` builds `ffmpeg` and `ffprobe` for both chips into `vendor/binaries/`
-(gitignored) from the sources pinned in `scripts/media-pins.sh`. The first build takes about
+`scripts/build-ffmpeg.sh` builds `ffmpeg` and `ffprobe`, and libjxl's `cjxl` and `djxl`, for both
+chips into `vendor/binaries/` (gitignored) from the sources pinned in `scripts/media-pins.sh`. The first build takes about
 ten minutes on Apple silicon; afterwards it does nothing until the pins or the script change. It stops if a GPL or
 nonfree part, a network protocol, a library that isn't part of macOS, or a path of this Mac got in.
 
@@ -38,10 +38,15 @@ To move to a newer FFmpeg or library:
 1. Set its version, URL and SHA-256 in `scripts/media-pins.sh`.
 2. Change the version and, if it changed, the licence text in `THIRD-PARTY-NOTICES.md`. A test
    fails while a pinned version is missing there.
-3. Run `scripts/build-ffmpeg.sh`, then all tests. They convert with these two programs.
+3. Run `scripts/build-ffmpeg.sh`, then all tests. They convert with these programs.
 
 A security fix in a decoder is a reason for a release of its own: the app opens files from
 anywhere.
+
+**ffmpeg's options and filters are listed by name** in
+`FormatChefCore/Sources/FormatChefCore/Plan/ExtraArguments.swift`, for the arguments people add
+themselves. Two tests ask the built ffmpeg and fail when a new version has an option nobody has
+looked at, or when an allowed filter can name a file.
 
 **Every release carries the sources.** ffmpeg is under the LGPL, so `scripts/pack-ffmpeg-sources.sh`
 packs the pinned tarballs with the build scripts into `FormatChef-ffmpeg-sources-<version>.tar`,

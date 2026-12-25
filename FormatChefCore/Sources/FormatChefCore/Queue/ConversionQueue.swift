@@ -54,6 +54,8 @@ public final class ConversionJob: Identifiable {
     @ObservationIgnored var task: Task<Void, Never>?
     /// Its settings are chosen already, and don't follow from what kind of file it turns out to be.
     @ObservationIgnored var hasSettings = false
+    /// Which of the files converted together it is.
+    @ObservationIgnored var number = 1
 
     init(source: URL, preset: Preset, origin: Origin = .user, folder: URL? = nil) {
         self.source = source
@@ -64,12 +66,19 @@ public final class ConversionJob: Identifiable {
     }
 
     /// "Beach.mov", or "Beach + 2" for three files made into one.
-    public var name: String { isJoined ? ConversionRequest.name(of: source, joined: options.joined) : source.lastPathComponent }
+    public var name: String { isJoined ? ConversionRequest.name(of: source, options: options) : source.lastPathComponent }
     public var isJoined: Bool { !options.joined.isEmpty }
 
     /// Settings may change while nothing is being written with them.
     public var isEditable: Bool {
         switch state { case .ready, .done, .failed, .cancelled: true; default: false }
+    }
+
+    /// What the original weighs; of a file that was divided, only its share.
+    public var originalBytes: Int64? {
+        guard let info else { return nil }
+        guard options.partNumber != nil, let kept = options.keptDuration, let whole = info.duration, whole > 0 else { return info.fileSize }
+        return Int64(Double(info.fileSize) * min(1, kept / whole))
     }
 
     /// What the new file weighs, or will as far as can be told.
@@ -93,8 +102,8 @@ public final class ConversionJob: Identifiable {
 
     /// Whether the file can become what the settings ask for.
     public var fits: Bool {
-        // Files that differ can't go into one as they are.
-        if isJoined, settings.format.family == .video, settings.video.codec == .copy { return false }
+        // Files that differ can't go into one as they are, and neither can parts that start anywhere.
+        if isJoined || options.parts != nil, settings.format.family == .video, settings.video.codec == .copy { return false }
         return info.map(settings.format.accepts) ?? false
     }
 
@@ -112,7 +121,7 @@ public final class ConversionJob: Identifiable {
     /// several smaller ones. Rough, and only ever compared with other files on the same Mac.
     var work: Double {
         guard isHeavy, let info, let video = info.video else { return 1 }
-        let seconds = options.cut?.duration ?? info.duration ?? 1
+        let seconds = options.keptDuration ?? info.duration ?? 1
         let isAnimation = settings.format.family == .animation
         let size = isAnimation ? video.size : CommandPlanner.outputSize(of: video.size, maxShortSide: settings.video.maxShortSide)
         let frameRate = min(video.frameRate, (isAnimation ? settings.animation.frameRate : settings.video.maxFrameRate) ?? .infinity)
@@ -138,6 +147,10 @@ public final class ConversionQueue {
     public var presets: [MediaKind: Preset] = [:]
     /// Where results go; nil puts each beside its original.
     public var folder: URL?
+    /// How new files are named.
+    public var nameTemplate = NameTemplate.standard
+    /// What a preset is called, for names with that in them.
+    @ObservationIgnored public var presetName: (String) -> String? = { Preset.builtIn($0)?.name }
     /// Called when the last file asked for is done.
     @ObservationIgnored public var onFinished: (() -> Void)?
     /// Called when a file has started without anybody asking just now.
@@ -166,7 +179,7 @@ public final class ConversionQueue {
     @discardableResult
     public func add(_ files: [URL], preset: Preset? = nil, folder: URL? = nil, origin: ConversionJob.Origin = .user) -> [ConversionJob] {
         let listed = Set(jobs.filter { job in
-            switch job.state { case .done, .failed, .cancelled: false; default: !job.isJoined }
+            switch job.state { case .done, .failed, .cancelled: false; default: !job.isJoined && job.options.partNumber == nil }
         }.map(\.source.standardizedFileURL))
         if origin == .quickAction { startListed(Set(files.map(\.standardizedFileURL))) }
         var seen = origin == .shortcut ? [] : listed
@@ -269,12 +282,13 @@ public final class ConversionQueue {
         let chosen = jobs.filter { ids.contains($0.id) }, first = chosen[0]
         let joined = ConversionJob(source: first.source, preset: Preset(id: first.presetID ?? "", name: "", settings: first.settings), folder: first.folder)
         joined.presetID = first.presetID
-        if joined.settings.format.family == .video, joined.settings.video.codec == .copy {
-            joined.settings = Preset.initial(for: .video).settings
-            joined.presetID = Preset.initial(for: .video).id
-        }
+        encodeInstead(joined)
         joined.hasSettings = true
-        put(chosen.flatMap { job in job.isJoined ? job.options.joined : job.info.map { [JoinedPart(source: job.source, info: $0, cut: job.options.cut, crop: job.options.crop)] } ?? [] }, into: joined)
+        put(chosen.flatMap { job -> [JoinedPart] in
+            guard let info = job.info, !job.isJoined else { return job.options.joined }
+            let cuts: [TimeRangeCut?] = job.options.parts ?? [job.options.cut]
+            return cuts.map { JoinedPart(source: job.source, info: info, cut: $0, crop: job.options.crop) }
+        }, into: joined)
         joined.state = .ready
         jobs.insert(joined, at: place)
         remove(ids)
@@ -308,6 +322,48 @@ public final class ConversionQueue {
         parts.swapAt(position, position - 1)
         put(parts, into: job)
         renew(job)
+    }
+
+    // MARK: - Several parts of a file
+
+    /// Several parts of the file become the new one, in the order they have in it.
+    public func assemble(_ id: UUID, from parts: [TimeRangeCut]) {
+        guard parts.count > 1, let job = jobs.first(where: { $0.id == id }), job.isEditable, !job.isJoined else { return }
+        job.options.cut = nil
+        job.options.parts = parts
+        // A track can't be taken apart with the film; drawn on the picture its text is there all the same.
+        if case .track = job.options.subtitles?.mode { job.options.subtitles?.mode = .burned(SubtitleStyle()) }
+        encodeInstead(job)
+        renew(job)
+    }
+
+    /// Puts one file for each part in place of the file, all with its settings.
+    @discardableResult
+    public func divide(_ id: UUID, into parts: [TimeRangeCut]) -> [ConversionJob] {
+        guard let place = jobs.firstIndex(where: { $0.id == id }), jobs[place].isEditable, !jobs[place].isJoined, !parts.isEmpty else { return [] }
+        let whole = jobs[place]
+        let divided = parts.enumerated().map { number, cut in
+            let job = ConversionJob(source: whole.source, preset: Preset(id: "", name: "", settings: whole.settings), folder: whole.folder)
+            job.presetID = whole.presetID
+            job.hasSettings = true
+            job.info = whole.info
+            job.options = whole.options
+            job.options.parts = nil
+            job.options.cut = cut
+            job.options.partNumber = number + 1
+            job.state = .ready
+            return job
+        }
+        jobs.insert(contentsOf: divided, at: place)
+        remove([id])
+        return divided
+    }
+
+    /// What is put together has to be encoded: the first preset, where the picture was to be left as it is.
+    private func encodeInstead(_ job: ConversionJob) {
+        guard job.settings.format.family == .video, job.settings.video.codec == .copy else { return }
+        job.settings = Preset.initial(for: .video).settings
+        job.presetID = Preset.initial(for: .video).id
     }
 
     private func put(_ parts: [JoinedPart], into job: ConversionJob) {
@@ -436,6 +492,7 @@ public final class ConversionQueue {
         for job in jobs where ids.contains(job.id) && job.canStart {
             job.state = .waiting
             batch.insert(job.id)
+            job.number = batch.count
         }
         startWaiting()
     }
@@ -512,7 +569,8 @@ public final class ConversionQueue {
         job.progress = ConversionProgress()
         job.log = Converter.Log()
         let converter = Converter(
-            ConversionRequest(source: job.source, info: info, settings: job.settings, options: job.options, folder: job.folder ?? folder),
+            ConversionRequest(source: job.source, info: info, settings: job.settings, options: job.options, folder: job.folder ?? folder,
+                              naming: .init(template: nameTemplate, preset: job.presetID.flatMap(presetName) ?? "", number: job.number)),
             tools: tools, temporaryFiles: temporaryFiles
         ) { [weak job] progress in
             Task { @MainActor in if job?.isActive == true { job?.progress = progress } }
@@ -539,8 +597,8 @@ public final class ConversionQueue {
     /// Before and after of every file whose new size is known or can be told, for the two bars above the list.
     public var totals: (before: Int64, after: Int64, count: Int) {
         jobs.reduce(into: (0, 0, 0)) { totals, job in
-            guard let info = job.info, let after = job.expectedBytes else { return }
-            totals.before += info.fileSize
+            guard let before = job.originalBytes, let after = job.expectedBytes else { return }
+            totals.before += before
             totals.after += after
             totals.count += 1
         }

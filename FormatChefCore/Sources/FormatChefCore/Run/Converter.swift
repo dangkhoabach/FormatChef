@@ -8,26 +8,59 @@ public struct ConversionRequest: Sendable {
     public var options: FileOptions
     /// Where the new file goes; nil puts it beside the original.
     public var folder: URL?
+    /// How the new file is named, with what the file itself doesn't tell.
+    public var naming: Naming
 
-    public init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(), folder: URL? = nil) {
+    public struct Naming: Hashable, Sendable {
+        public var template: NameTemplate
+        public var preset: String
+        public var number: Int
+
+        public init(template: NameTemplate = .standard, preset: String = "", number: Int = 1) {
+            self.template = template
+            self.preset = preset
+            self.number = number
+        }
+    }
+
+    public init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(), folder: URL? = nil, naming: Naming = Naming()) {
         self.source = source
-        self.info = info
+        (self.options, self.info) = options.assembled(source, info)
         self.settings = settings
-        self.options = options
         self.folder = folder
+        self.naming = naming
     }
 
     public var destination: URL { folder ?? source.deletingLastPathComponent() }
-    /// "Beach", or "Beach + 2" for three files made into one.
-    public var baseName: String { Self.name(of: source, joined: options.joined) }
+    /// "Beach", "Beach + 2" for three files made into one, "Beach-02" for the second of the files one was divided into.
+    public static func name(of source: URL, options: FileOptions) -> String {
+        let name = source.deletingPathExtension().lastPathComponent
+        if let number = options.partNumber { return name + String(format: "-%02d", number) }
+        // Several parts of one file are still that file.
+        return options.joined.contains { $0.source != source } ? name + " + \(options.joined.count - 1)" : name
+    }
 
-    public static func name(of source: URL, joined: [JoinedPart]) -> String {
-        source.deletingPathExtension().lastPathComponent + (joined.count > 1 ? " + \(joined.count - 1)" : "")
+    /// The name of the new file, without its extension, once its picture's size is known.
+    func baseName(size: PixelSize?, at now: Date = Date()) -> String {
+        guard naming.template != .standard else { return naming.template.baseName([.name: Self.name(of: source, options: options)]) }
+        let day = { (date: Date) in date.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits)", timeZone: .current, calendar: Calendar(identifier: .gregorian))) }
+        let time = now.formatted(.verbatim("\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)", timeZone: .current, calendar: Calendar(identifier: .gregorian)))
+        let created = (try? source.resourceValues(forKeys: [.creationDateKey]))?.creationDate
+        return naming.template.baseName([
+            .name: Self.name(of: source, options: options), .created: created.map(day) ?? "", .date: day(now), .time: time, .preset: naming.preset,
+            .format: settings.format.name, .codec: codecName, .size: size.map { "\($0.width)x\($0.height)" } ?? "", .number: String(format: "%02d", naming.number),
+        ])
+    }
+
+    private var codecName: String {
+        guard settings.format.family == .video else { return settings.format.name }
+        let codec = CommandPlanner.keepsVideo(info, settings: settings, options: options) ? info.video?.codec ?? "" : CommandPlanner.ffmpegName(settings.video.codec)
+        return codec == "prores" ? "ProRes" : codec.uppercased()
     }
 
     var sources: [URL] { options.joined.isEmpty ? [source] : options.joined.map(\.source) }
     /// Seconds of the original that go into the new file, before any change of speed.
-    var sourceDuration: Double? { options.cut?.duration ?? info.duration }
+    var sourceDuration: Double? { options.keptDuration ?? info.duration }
     var speed: Double { CommandPlanner.speed(info, settings: settings, options: options) }
     var duration: Double? { CommandPlanner.duration(info, settings: settings, options: options) }
 }
@@ -126,6 +159,8 @@ public final class Converter: @unchecked Sendable {
         var size: PixelSize?, breaksOffAt: Double?
         if request.settings.format.family == .image {
             size = try await convertPicture(to: temporary)
+            // Written by a program, not by macOS itself, and useless when that can't show it.
+            if request.settings.format == .jxl, ImageConverter.inspect(temporary)?.imageSize == nil { throw ConversionFailure.encoder(message: "") }
         } else {
             guard tools.arePresent else { throw ConversionFailure.toolMissing }
             try await measure()
@@ -145,17 +180,19 @@ public final class Converter: @unchecked Sendable {
                 guard let duration = written.duration else { throw ConversionFailure.unreadable }
                 breaksOffAt = breakingPoint(duration)
             }
+            // One's own arguments may change the size.
+            if request.settings.ffmpegArguments != nil, size != nil { size = written.video?.size ?? size }
         }
         if Task.isCancelled { throw ConversionFailure.cancelled }
         let bytes = Self.fileSize(temporary)
-        let file = try OutputPlacement.place(temporary, base: request.baseName, fileExtension: request.settings.format.fileExtension, folder: folder)
+        let file = try OutputPlacement.place(temporary, base: request.baseName(size: size), fileExtension: request.settings.format.fileExtension, folder: folder)
         return ConversionResult(file: file, bytes: bytes, seconds: Date().timeIntervalSince(started), size: size, breaksOffAt: breaksOffAt)
     }
 
     /// ffmpeg converts what it can of a damaged file and calls that a success. Both have to be there: something it
     /// complained about, and a result clearly shorter than the original says it is.
     private func breakingPoint(_ written: Double) -> Double? {
-        guard let expected = request.duration, written < expected * 0.98 - 1, !currentLog.lines.isEmpty else { return nil }
+        guard request.settings.ffmpegArguments == nil, let expected = request.duration, written < expected * 0.98 - 1, !currentLog.lines.isEmpty else { return nil }
         return (request.options.cut?.start ?? 0) + written * request.speed
     }
 
@@ -199,14 +236,16 @@ public final class Converter: @unchecked Sendable {
         lock.withLock { log.lines += lines }
     }
 
-    /// Runs ffmpeg to its end and gives what it wrote to stderr.
-    private func run(_ arguments: [String], in directory: URL? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String] {
+    /// Runs ffmpeg, or another of the programs, to its end and gives what it wrote to stderr.
+    @discardableResult
+    private func run(_ arguments: [String], with tool: URL? = nil, in directory: URL? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String] {
         try Task.checkCancellationAsFailure()
-        lock.withLock { log.commands.append(Self.commandLine(arguments)) }
-        let process = ToolProcess(tools.ffmpeg, arguments: arguments, directory: directory, onLine: onLine)
+        let tool = tool ?? tools.ffmpeg
+        lock.withLock { log.commands.append(Self.commandLine(arguments, tool: tool.lastPathComponent)) }
+        let process = ToolProcess(tool, arguments: arguments, directory: directory, onLine: onLine)
         lock.withLock {
             self.process = process
-            // Paused between two runs of ffmpeg: the new one waits as well.
+            // Paused between two runs: the new one waits as well.
             if isPaused { process.pause() }
         }
         let exit = try await process.run()
@@ -220,8 +259,8 @@ public final class Converter: @unchecked Sendable {
     }
 
     /// The command as it could be typed into Terminal.
-    static func commandLine(_ arguments: [String]) -> String {
-        (["ffmpeg"] + arguments).map { argument in
+    static func commandLine(_ arguments: [String], tool: String = "ffmpeg") -> String {
+        ([tool] + arguments).map { argument in
             let isPlain = !argument.isEmpty && argument.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_./:=,+%@".contains($0)) }
             return isPlain ? argument : "'" + argument.replacingOccurrences(of: "'", with: "'\\''") + "'"
         }.joined(separator: " ")
@@ -336,9 +375,45 @@ public final class Converter: @unchecked Sendable {
 
     private func convertPicture(to output: URL) async throws -> PixelSize {
         let source = request.source, settings = request.settings, crop = request.options.crop
+        if settings.format == .jxl { return try await writeJPEGXL(to: output) }
+        if tools.arePresent, let size = request.info.imageSize, JPEGXL.unpacks(request.info, settings: settings, crop: crop) {
+            // What can't be had back after all is encoded like any other picture.
+            do {
+                try await run(JPEGXL.unpacking(source) + [output.path], with: tools.djxl)
+                if ImageConverter.inspect(output) != nil { return size }
+            } catch ConversionFailure.encoder {}
+        }
         return try await Task.detached(priority: .userInitiated) {
             try ImageConverter.convert(source, to: output, format: settings.format, settings: settings.image, crop: crop)
         }.value
+    }
+
+    private func writeJPEGXL(to output: URL) async throws -> PixelSize {
+        guard tools.arePresent else { throw ConversionFailure.toolMissing }
+        let source = request.source, settings = request.settings.image, crop = request.options.crop
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FormatChef-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        if let size = request.info.imageSize, JPEGXL.packs(source, settings: settings, crop: crop) {
+            // A few JPEGs can't be packed, such as those with four inks: their pixels are kept instead.
+            do {
+                try await run(JPEGXL.packing(source, keepsMetadata: settings.keepsMetadata) + [output.path], with: tools.cjxl)
+                guard settings.keepsMetadata else { return size }
+                // Somebody may throw the original away for this: it is unpacked once to see that it is the same file.
+                let back = folder.appendingPathComponent("back.jpg")
+                try await run(JPEGXL.unpacking(output) + [back.path], with: tools.djxl)
+                if FileManager.default.contentsEqual(atPath: source.path, andPath: back.path) { return size }
+            } catch ConversionFailure.encoder {}
+        }
+        let (arguments, size) = try await Task.detached(priority: .userInitiated) {
+            try autoreleasepool {
+                let picture = try ImageConverter.read(source, settings: settings, crop: crop)
+                return (try JPEGXL.pixels(of: picture, settings: settings, in: folder), picture.size)
+            }
+        }.value
+        try await run(arguments + [output.path], with: tools.cjxl)
+        return size
     }
 
     private static func fileSize(_ url: URL) -> Int64 {

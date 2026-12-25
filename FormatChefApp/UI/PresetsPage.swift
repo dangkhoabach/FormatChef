@@ -58,6 +58,8 @@ extension Preset {
         case "heic": "Smaller than a JPEG. For Apple devices."
         case "webp": "Smaller than a JPEG. For the web."
         case "avif": "Often the smallest. For new browsers."
+        case "jpeg-xl": "Smaller than a JPEG at the same look. For Apple devices from 2023 on."
+        case "jpeg-xl-lossless": "A JPEG gets about a fifth smaller, and the very same file can be had back."
         case "tiff": "Keeps every pixel. For print and editing."
         case "web-image": "At most 1920 pixels, without place and camera."
         default: nil

@@ -2,33 +2,38 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-/// The bundled ffmpeg and ffprobe, and the questions asked of them.
+/// The bundled programs, and the questions asked of them.
 public struct MediaTools: Sendable {
     public var ffmpeg: URL
     public var ffprobe: URL
+    /// Write JPEG XL, and give back the JPEG packed into one.
+    public var cjxl: URL
+    public var djxl: URL
 
     public init(folder: URL) {
         ffmpeg = folder.appendingPathComponent("ffmpeg")
         ffprobe = folder.appendingPathComponent("ffprobe")
+        cjxl = folder.appendingPathComponent("cjxl")
+        djxl = folder.appendingPathComponent("djxl")
     }
 
     public var arePresent: Bool {
-        [ffmpeg, ffprobe].allSatisfy { FileManager.default.isExecutableFile(atPath: $0.path) }
+        [ffmpeg, ffprobe, cjxl, djxl].allSatisfy { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
-    /// Ends the ffmpegs of a FormatChef that crashed or was killed: nobody waits for what they write any more.
-    /// Only this very program, and only when the process that started it is gone.
+    /// Ends the encoders of a FormatChef that crashed or was killed: nobody waits for what they write any more.
+    /// Only these very programs, and only when the process that started it is gone.
     public func endOrphans() {
         var pids = [pid_t](repeating: 0, count: 8192)
         let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.stride)))
-        let own = ffmpeg.resolvingSymlinksInPath().path
+        let own = [ffmpeg, cjxl, djxl].map { $0.resolvingSymlinksInPath().path }
         for pid in pids.prefix(max(0, count)) {
             var info = proc_bsdshortinfo()
             let size = Int32(MemoryLayout<proc_bsdshortinfo>.stride)
             guard proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size) == size, info.pbsi_ppid == 1 else { continue }
             var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN) * 4)
             let length = Int(proc_pidpath(pid, &path, UInt32(path.count)))
-            guard length > 0, URL(fileURLWithPath: String(decoding: path.prefix(length), as: UTF8.self)).resolvingSymlinksInPath().path == own else { continue }
+            guard length > 0, own.contains(URL(fileURLWithPath: String(decoding: path.prefix(length), as: UTF8.self)).resolvingSymlinksInPath().path) else { continue }
             kill(pid, SIGKILL)
         }
     }

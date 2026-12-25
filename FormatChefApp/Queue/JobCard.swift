@@ -64,8 +64,8 @@ struct JobCard: View {
         case .ready where !job.fits:
             message(Words.misfit(job), in: Theme.warning)
         default:
-            if let info = job.info {
-                SizeBars(before: info.fileSize, after: job.expectedBytes, written: written, isFinal: isDone)
+            if let before = job.originalBytes {
+                SizeBars(before: before, after: job.expectedBytes, written: written, isFinal: isDone)
                 if case .done(let result) = job.state, let seconds = result.breaksOffAt {
                     message(Words.breaksOff(at: seconds), in: Theme.warning)
                 }

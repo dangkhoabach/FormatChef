@@ -1,36 +1,35 @@
 import FormatChefCore
 import SwiftUI
 
-/// Picks the part of a file to keep, on a strip of the film itself or by typing the times.
+/// Picks the part of a file to keep, or several, on a strip of the film itself or by typing the times.
 struct CutSheet: View {
     let job: ConversionJob
     let info: MediaInfo
     @Environment(\.dismiss) private var dismiss
-    @State private var start: Double
-    @State private var end: Double
+    @State private var cut: CutParts
+    /// One new file for each part, rather than one with all of them.
+    @State private var isDividing = false
     @State private var mode: TimeRangeCut.Mode
-    /// The moment shown large: that of the handle last moved.
-    @State private var shown: Double
     @State private var picture: CGImage?
     @State private var strip: [CGImage?] = Array(repeating: nil, count: Self.count)
     /// Where a cut without encoding really starts; nil until it is known.
     @State private var keyFrame: Double?
 
     private static let count = 10
-    private let duration: Double
-    private let frame: Double
 
     init(job: ConversionJob, info: MediaInfo) {
         self.job = job
         self.info = info
-        duration = info.duration ?? 0
-        frame = info.video.map { $0.frameRate > 0 ? 1 / $0.frameRate : 0.04 } ?? 0.1
-        let cut = job.options.cut
-        _start = State(initialValue: cut?.start ?? 0)
-        _end = State(initialValue: cut?.end ?? duration)
-        _mode = State(initialValue: cut?.mode ?? .exact)
-        _shown = State(initialValue: cut?.start ?? 0)
+        let cuts = job.options.parts ?? job.options.cut.map { [$0] } ?? []
+        _cut = State(initialValue: CutParts(duration: info.duration ?? 0, frame: info.video.map { $0.frameRate > 0 ? 1 / $0.frameRate : 0.04 } ?? 0.1, cuts: cuts))
+        _mode = State(initialValue: cuts.first?.mode ?? .exact)
     }
+
+    private var parts: [CutParts.Part] { cut.parts }
+    private var part: CutParts.Part { cut.part }
+    private var chosen: Int { cut.chosen }
+    private var shown: Double { cut.shown }
+    private var frame: Double { cut.frame }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -39,35 +38,41 @@ struct CutSheet: View {
                 if info.video != nil { preview }
                 VStack(alignment: .leading, spacing: 12) {
                     times
-                    explanation
+                    // Beside a film there is room; for a sound the line keeps its place, or the strip below would jump.
+                    ZStack(alignment: .topLeading) {
+                        if info.video == nil { note(Text(verbatim: " ")).hidden() }
+                        explanation
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 22)
-            CutStrip(duration: duration, frame: frame, images: strip, start: $start, end: $end) { shown = $0 }
+            CutStrip(cut: $cut, images: strip)
                 .padding(.horizontal, 22)
                 .padding(.top, 16)
-            Spacer(minLength: 16)
+            tools.padding(.horizontal, 22).padding(.top, 12)
+            Spacer(minLength: 12)
             Rectangle().fill(Theme.line).frame(height: 1)
             HStack {
-                Button("Whole file") { finish(nil) }.sideButton()
+                Button("Whole file") { finish([]) }.sideButton()
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).sideButton()
-                MainButton("Use this part") { finish(TimeRangeCut(start: start, end: end, mode: canBeFast ? mode : .exact)) }
+                MainButton(parts.count == 1 ? "Use this part" : isDividing ? "Make \(parts.count) files" : "Use these parts") { finish(parts) }
                     .keyboardShortcut(.defaultAction)
             }
             .controlSize(.large)
             .padding(16)
         }
-        .frame(width: 760, height: info.video == nil ? 340 : 468)
+        .frame(width: 760, height: info.video == nil ? 436 : 508)
         .background(Theme.window)
         .task { await loadStrip() }
         .task(id: shown) { await loadPicture() }
-        .task(id: "\(start) \(mode)") { await findKeyFrame() }
+        .task(id: "\(part.start) \(cutsFast)") { await findKeyFrame() }
     }
 
-    /// Only a video that stays a video can go without encoding.
-    private var canBeFast: Bool { info.video != nil && job.settings.format.family == .video }
+    /// Only a video that stays a video can go without encoding, and only when nothing is put together.
+    private var canBeFast: Bool { info.video != nil && job.settings.format.family == .video && (parts.count == 1 || isDividing) }
+    private var cutsFast: Bool { canBeFast && mode == .fast }
 
     private var header: some View {
         HStack(alignment: .top) {
@@ -107,20 +112,31 @@ struct CutSheet: View {
     }
 
     private var times: some View {
-        VStack(spacing: 0) {
-            timeRow("Start", value: start) { set(start: $0) }
-            Rectangle().fill(Theme.line).frame(height: 1)
-            timeRow("End", value: end) { set(end: $0) }
-            Rectangle().fill(Theme.line).frame(height: 1)
-            HStack {
-                Text("Stays").foregroundStyle(Theme.text)
+        VStack(alignment: .leading, spacing: 6) {
+            // There for one part too: nothing below it moves when it becomes two.
+            HStack(spacing: 6) {
+                Text("Part \(chosen + 1) of \(parts.count)").font(.system(size: 12.5, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.text)
                 Spacer()
-                Text(verbatim: Timecode.text(end - start)).fontWeight(.semibold).monospacedDigit().foregroundStyle(Theme.text)
+                Button { cut.choose(chosen - 1) } label: { Image(systemName: "chevron.left") }.disabled(chosen == 0).help("Part before").accessibilityLabel("Part before")
+                Button { cut.choose(chosen + 1) } label: { Image(systemName: "chevron.right") }.disabled(chosen == parts.count - 1).help("Next part").accessibilityLabel("Next part")
             }
-            .frame(height: 38)
+            .controlSize(.small)
+            .padding(.horizontal, 13)
+            VStack(spacing: 0) {
+                timeRow("Start", value: part.start) { cut.set(start: $0) }
+                Rectangle().fill(Theme.line).frame(height: 1)
+                timeRow("End", value: part.end) { cut.set(end: $0) }
+                Rectangle().fill(Theme.line).frame(height: 1)
+                HStack {
+                    Text("Stays").foregroundStyle(Theme.text)
+                    Spacer()
+                    Text(verbatim: Timecode.text(part.duration)).fontWeight(.semibold).monospacedDigit().foregroundStyle(Theme.text)
+                }
+                .frame(height: 38)
+            }
+            .padding(.horizontal, 13)
+            .card()
         }
-        .padding(.horizontal, 13)
-        .card()
     }
 
     private func timeRow(_ title: LocalizedStringKey, value: Double, change: @escaping (Double) -> Void) -> some View {
@@ -137,8 +153,8 @@ struct CutSheet: View {
 
     @ViewBuilder
     private var explanation: some View {
-        if canBeFast, mode == .fast {
-            let earlier = keyFrame.map { start - $0 }
+        if cutsFast {
+            let earlier = keyFrame.map { part.start - $0 }
             Label {
                 if let keyFrame, let earlier, earlier > frame {
                     Text("Without encoding, a film can only start at a key frame. This one will start at \(Timecode.text(keyFrame)), \(Words.number(earlier)) s earlier.")
@@ -152,27 +168,80 @@ struct CutSheet: View {
                 .foregroundStyle((earlier ?? 1) > frame ? Theme.warning : Theme.good)
                 .fixedSize(horizontal: false, vertical: true)
         } else if canBeFast {
-            Text("Exact starts on the picture you choose, and encodes this part again.").font(.system(size: 12)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
+            note(parts.count == 1 ? Text("Exact starts on the picture you choose, and encodes this part again.") : Text("Exact starts on the pictures you choose, and encodes the parts again."))
+        } else if parts.count > 1, !isDividing {
+            note(info.subtitles.isEmpty ? Text("The parts are put together in this order.") : Text("The parts are put together in this order. Subtitles inside the film are left out."))
+        } else if parts.count > 1 {
+            note(Text("Each part becomes a file of its own, with a number after its name."))
         }
+    }
+
+    private func note(_ text: Text) -> some View {
+        text.font(.system(size: 12)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// More parts, fewer, and what becomes of them.
+    private var tools: some View {
+        HStack(spacing: 8) {
+            Button { cut.splitHere() } label: { Label("Split here", systemImage: "scissors") }
+                .disabled(!cut.canSplit)
+                .help("Makes two parts of this one, at the moment shown")
+            Button { cut.addPart() } label: { Label("Add a part", systemImage: "plus") }
+                .disabled(!cut.canAdd)
+                .help("Keeps another part, from what is left out so far")
+            Button { cut.removePart() } label: { Label("Leave out", systemImage: "minus") }
+                .disabled(parts.count == 1)
+                .help("This part doesn't stay")
+            Menu("Divide") {
+                Section("Into equal parts") {
+                    ForEach([2, 3, 4, 5, 10], id: \.self) { count in Button { divide(every: cut.duration / Double(count)) } label: { Text(verbatim: "\(count)") } }
+                }
+                Section("One file every") {
+                    ForEach([30.0, 60, 300, 600, 900, 1800, 3600].filter { cut.canDivide(every: $0) }, id: \.self) { length in
+                        Button { divide(every: length) } label: { Text(verbatim: Words.duration(length)) }
+                    }
+                }
+            }
+            .fixedSize()
+            Spacer(minLength: 8)
+            if parts.count > 1 {
+                Text(verbatim: Timecode.text(parts.reduce(0) { $0 + $1.duration }, isRough: true)).font(.system(size: 12.5, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.text)
+                    .help("What stays, all together")
+                Picker("What it becomes", selection: $isDividing) {
+                    Text("One file").tag(false)
+                    Text("A file for each").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+        }
+        .controlSize(.small)
+        .frame(height: 24)
     }
 
     // MARK: - Changing
 
-    private func set(start new: Double) {
-        start = min(max(0, new), end - frame)
-        shown = start
+    private func divide(every length: Double) {
+        cut.divide(every: length)
+        isDividing = true
     }
 
-    private func set(end new: Double) {
-        end = max(min(duration, new), start + frame)
-        shown = end
-    }
-
-    private func finish(_ cut: TimeRangeCut?) {
+    private func finish(_ parts: [CutParts.Part]) {
+        let controller = QueueController.shared
+        defer { dismiss() }
+        if isDividing, parts.count > 1 {
+            return controller.divide(job.id, into: parts.map { TimeRangeCut(start: $0.start, end: $0.end, mode: cutsFast ? .fast : .exact) })
+        }
+        let kept = parts.isEmpty ? [] : cut.joined
+        if kept.count > 1 { return controller.queue.assemble(job.id, from: kept.map { TimeRangeCut(start: $0.start, end: $0.end) }) }
         // All of it is no cut.
-        let isWhole = cut.map { $0.start < frame / 2 && $0.end > duration - frame / 2 } ?? true
-        QueueController.shared.queue.changeOptions(job.id) { $0.cut = isWhole ? nil : cut }
-        dismiss()
+        let cut = kept.first.flatMap { self.cut.isWhole($0) ? nil : TimeRangeCut(start: $0.start, end: $0.end, mode: cutsFast ? .fast : .exact) }
+        controller.queue.changeOptions(job.id) {
+            $0.cut = cut
+            $0.parts = nil
+            if cut == nil { $0.partNumber = nil }
+        }
     }
 
     // MARK: - Pictures
@@ -180,7 +249,7 @@ struct CutSheet: View {
     private func loadStrip() async {
         guard info.video != nil else { return }
         for number in 0..<Self.count {
-            let time = duration * (Double(number) + 0.5) / Double(Self.count)
+            let time = cut.duration * (Double(number) + 0.5) / Double(Self.count)
             let image = await AppPaths.tools.frames(of: job.source, info: info, at: [time], height: 108).first?.image
             guard !Task.isCancelled else { return }
             strip[number] = image
@@ -193,36 +262,34 @@ struct CutSheet: View {
         try? await Task.sleep(for: .milliseconds(120))
         guard !Task.isCancelled else { return }
         // At the very end there is no picture left.
-        let image = await AppPaths.tools.frames(of: job.source, info: info, at: [max(0, min(shown, duration - frame * 2))], height: 450).first?.image
+        let image = await AppPaths.tools.frames(of: job.source, info: info, at: [max(0, min(shown, cut.duration - frame * 2))], height: 450).first?.image
         if !Task.isCancelled, let image { picture = image }
     }
 
     private func findKeyFrame() async {
         keyFrame = nil
-        guard canBeFast, mode == .fast else { return }
+        guard cutsFast else { return }
         try? await Task.sleep(for: .milliseconds(200))
-        guard !Task.isCancelled, let found = try? await AppPaths.tools.keyFrame(before: start, in: job.source, info: info), !Task.isCancelled else { return }
+        guard !Task.isCancelled, let found = try? await AppPaths.tools.keyFrame(before: part.start, in: job.source, info: info), !Task.isCancelled else { return }
         keyFrame = found
     }
 }
 
-/// The film from end to end; the part that stays is bright, between two handles.
+/// The film from end to end; the parts that stay are bright, the chosen one between two handles.
 private struct CutStrip: View {
-    let duration: Double
-    let frame: Double
+    @Binding var cut: CutParts
     let images: [CGImage?]
-    @Binding var start: Double
-    @Binding var end: Double
-    let show: (Double) -> Void
 
     private static let handle: CGFloat = 12
 
     var body: some View {
-        VStack(spacing: 6) {
+        let duration = cut.duration, parts = cut.parts, chosen = cut.chosen, shown = cut.shown
+        return VStack(spacing: 6) {
             GeometryReader { room in
                 // The handles stand outside the part, so the strip leaves room for them at its ends.
                 let width = room.size.width - Self.handle * 2
-                let left = Self.handle + width * (duration > 0 ? start / duration : 0), right = Self.handle + width * (duration > 0 ? end / duration : 1)
+                let place = { (time: Double) in Self.handle + width * (duration > 0 ? time / duration : 0) }
+                let part = cut.part, left = place(part.start), right = place(part.end)
                 ZStack(alignment: .topLeading) {
                     HStack(spacing: 1) {
                         ForEach(images.indices, id: \.self) { number in
@@ -234,15 +301,31 @@ private struct CutStrip: View {
                     }
                     .padding(.horizontal, Self.handle)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
-                    Theme.window.opacity(0.72).frame(width: max(0, left - Self.handle)).offset(x: Self.handle)
-                    Theme.window.opacity(0.72).frame(width: max(0, Self.handle + width - right)).offset(x: right)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { cut.show(Double(($0.location.x - Self.handle) / width) * duration) })
+                    .accessibilityHidden(true)
+                    ForEach(0...parts.count, id: \.self) { number in
+                        let from = place(number == 0 ? 0 : parts[number - 1].end), to = place(number == parts.count ? duration : parts[number].start)
+                        Theme.window.opacity(0.72).frame(width: max(0, to - from)).offset(x: from).allowsHitTesting(false)
+                    }
+                    ForEach(parts.indices.filter { $0 != chosen }, id: \.self) { number in
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(Theme.accent, lineWidth: 1.5)
+                            .frame(width: max(2, place(parts[number].end) - place(parts[number].start)))
+                            .offset(x: place(parts[number].start))
+                            .allowsHitTesting(false)
+                    }
                     RoundedRectangle(cornerRadius: 9)
                         .strokeBorder(Theme.accent, lineWidth: 3)
                         .frame(width: max(0, right - left) + Self.handle * 2)
                         .offset(x: left - Self.handle)
                         .allowsHitTesting(false)
-                    grip("Start", at: left - Self.handle, value: start, width: width) { start = min(max(0, $0), end - frame); show(start) }
-                    grip("End", at: right, value: end, width: width) { end = max(min(duration, $0), start + frame); show(end) }
+                    // The moment in the large picture.
+                    if shown != part.start, shown != part.end {
+                        Capsule().fill(.white).frame(width: 2).shadow(color: .black.opacity(0.6), radius: 1).offset(x: place(shown) - 1).allowsHitTesting(false)
+                    }
+                    grip("Start", at: left - Self.handle, value: part.start, width: width) { cut.set(start: $0) }
+                    grip("End", at: right, value: part.end, width: width) { cut.set(end: $0) }
                 }
                 .coordinateSpace(name: "strip")
             }
@@ -268,7 +351,7 @@ private struct CutStrip: View {
             .contentShape(Rectangle().inset(by: -5))
             .offset(x: x)
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("strip")).onChanged { drag in
-                move(Double((drag.location.x - Self.handle) / width) * duration)
+                move(Double((drag.location.x - Self.handle) / width) * cut.duration)
             })
             .pointerStyle(.columnResizeIfThere)
             .accessibilityElement()

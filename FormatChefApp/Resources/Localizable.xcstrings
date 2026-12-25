@@ -12,6 +12,16 @@
         }
       }
     },
+    "%@ can't be used here: it reads or writes other files, or is something FormatChef decides itself.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không dùng được %@ ở đây: nó đọc hoặc ghi tệp khác, hoặc là phần do FormatChef tự quyết định."
+          }
+        }
+      }
+    },
     "%@ can't hold %@ as it is. Choose another format or codec.": {
       "localizations": {
         "vi": {
@@ -48,6 +58,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nhẹ đi %@"
+          }
+        }
+      }
+    },
+    "%@ needs a value after it.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sau %@ phải có một giá trị."
           }
         }
       }
@@ -164,6 +184,32 @@
         }
       }
     },
+    "%lld parts, %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld parts, %2$@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld đoạn, %@"
+          }
+        }
+      }
+    },
+    "A JPEG gets about a fifth smaller, and the very same file can be had back.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh JPEG nhẹ đi khoảng một phần năm, và lấy lại được đúng tệp cũ."
+          }
+        }
+      }
+    },
     "A fast cut takes the picture as it is: size, crop, speed and turn don't change.": {
       "localizations": {
         "vi": {
@@ -174,12 +220,32 @@
         }
       }
     },
+    "A file for each": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi đoạn một tệp"
+          }
+        }
+      }
+    },
     "A part of FormatChef is missing. Install it again.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "FormatChef thiếu một phần. Hãy cài lại app."
+          }
+        }
+      }
+    },
+    "A quotation mark is never closed.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có một dấu nháy chưa được đóng."
           }
         }
       }
@@ -226,12 +292,32 @@
         }
       }
     },
+    "Add": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm"
+          }
+        }
+      }
+    },
     "Add Files…": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Thêm tệp…"
+          }
+        }
+      }
+    },
+    "Add a part": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm đoạn"
           }
         }
       }
@@ -262,6 +348,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thêm tệp hoặc thư mục"
+          }
+        }
+      }
+    },
+    "Added to the command FormatChef makes. Filters come after its own.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Được thêm vào lệnh do FormatChef tạo ra. Bộ lọc chạy sau các bộ lọc có sẵn."
           }
         }
       }
@@ -383,6 +479,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tự động"
+          }
+        }
+      }
+    },
+    "Beach": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bãi biển"
           }
         }
       }
@@ -788,6 +894,16 @@
         }
       }
     },
+    "Day the original was made": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngày tạo tệp gốc"
+          }
+        }
+      }
+    },
     "Delete": {
       "localizations": {
         "vi": {
@@ -828,6 +944,16 @@
         }
       }
     },
+    "Divide": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chia"
+          }
+        }
+      }
+    },
     "Done": {
       "localizations": {
         "vi": {
@@ -844,6 +970,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thả video, âm thanh hoặc ảnh vào đây"
+          }
+        }
+      }
+    },
+    "Each part becomes a file of its own, with a number after its name.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi đoạn thành một tệp riêng, có số thứ tự sau tên."
           }
         }
       }
@@ -888,6 +1024,16 @@
         }
       }
     },
+    "Exact starts on the pictures you choose, and encodes the parts again.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chính xác: bắt đầu đúng khung hình bạn chọn, và mã hoá lại các đoạn."
+          }
+        }
+      }
+    },
     "Export all…": {
       "localizations": {
         "vi": {
@@ -908,12 +1054,12 @@
         }
       }
     },
-    "FFmpeg does the work on video and sound. It and the libraries in it have licences of their own.": {
+    "FFmpeg does the work on video and sound, and libjxl writes JPEG XL. They and the libraries in them have licences of their own.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "FFmpeg xử lý video và âm thanh. FFmpeg và các thư viện trong đó có giấy phép riêng."
+            "value": "FFmpeg xử lý video và âm thanh, libjxl ghi JPEG XL. Chúng và các thư viện bên trong có giấy phép riêng."
           }
         }
       }
@@ -1005,6 +1151,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cho trang web của bạn."
+          }
+        }
+      }
+    },
+    "For example: %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ví dụ: %@"
           }
         }
       }
@@ -1222,6 +1378,16 @@
         }
       }
     },
+    "Into equal parts": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thành các phần bằng nhau"
+          }
+        }
+      }
+    },
     "It doesn't get under %@. Cut it shorter, or leave out the sound.": {
       "localizations": {
         "vi": {
@@ -1258,6 +1424,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "JPEG"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "JPEG XL": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG XL"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "JPEG XL, nothing lost": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG XL, không mất gì"
           }
         }
       },
@@ -1323,12 +1511,32 @@
         }
       }
     },
+    "Keep every pixel": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ nguyên mọi điểm ảnh"
+          }
+        }
+      }
+    },
     "Keep photo details": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Giữ thông tin ảnh"
+          }
+        }
+      }
+    },
+    "Keeps another part, from what is left out so far": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ thêm một đoạn, lấy từ phần đang bị bỏ"
           }
         }
       }
@@ -1419,6 +1627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mở khi đăng nhập"
+          }
+        }
+      }
+    },
+    "Leave out": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ đoạn"
           }
         }
       }
@@ -1546,6 +1764,26 @@
       },
       "extractionState": "manual"
     },
+    "Make %lld files": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tạo %lld tệp"
+          }
+        }
+      }
+    },
+    "Makes two parts of this one, at the moment shown": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tách đoạn này làm đôi, tại khung hình đang hiện"
+          }
+        }
+      }
+    },
     "Medium": {
       "localizations": {
         "vi": {
@@ -1582,6 +1820,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thêm"
+          }
+        }
+      }
+    },
+    "More for ffmpeg": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm cho ffmpeg"
           }
         }
       }
@@ -1646,6 +1894,26 @@
         }
       }
     },
+    "Name of the original": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tên tệp gốc"
+          }
+        }
+      }
+    },
+    "Named after": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt tên theo"
+          }
+        }
+      }
+    },
     "Never larger than this. The picture gets smaller when it has to.": {
       "localizations": {
         "vi": {
@@ -1682,6 +1950,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tệp mới được lưu vào chính thư mục này nên sẽ bị chuyển đổi lặp mãi. Hãy chọn thư mục khác."
+          }
+        }
+      }
+    },
+    "Next part": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đoạn sau"
           }
         }
       }
@@ -1732,6 +2010,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Không ghi"
+          }
+        }
+      }
+    },
+    "Nothing": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có"
           }
         }
       }
@@ -1796,6 +2084,16 @@
         }
       }
     },
+    "Number, counted from 01": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Số thứ tự, từ 01"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "vi": {
@@ -1833,6 +2131,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nối lần lượt theo thứ tự trong danh sách, dùng thiết lập của tệp đầu tiên."
+          }
+        }
+      }
+    },
+    "One file": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một tệp"
+          }
+        }
+      }
+    },
+    "One file every": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cứ mỗi … một tệp"
           }
         }
       }
@@ -1929,12 +2247,68 @@
       },
       "extractionState": "manual"
     },
+    "Part %lld": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đoạn %lld"
+          }
+        }
+      }
+    },
+    "Part %lld of %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Part %1$lld of %2$lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đoạn %lld/%lld"
+          }
+        }
+      }
+    },
+    "Part before": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đoạn trước"
+          }
+        }
+      }
+    },
     "Part of the picture": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "In lên hình"
+          }
+        }
+      }
+    },
+    "Parts that are put together have to be encoded. Choose another codec than As it is.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các đoạn ghép lại thì phải mã hoá. Hãy chọn codec khác, không phải Giữ nguyên."
+          }
+        }
+      }
+    },
+    "Parts that are put together keep one sound track: the first, or the one you choose.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi ghép các đoạn, chỉ giữ một rãnh âm thanh: rãnh đầu tiên, hoặc rãnh bạn chọn."
           }
         }
       }
@@ -2360,6 +2734,16 @@
         }
       }
     },
+    "Size of the picture": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kích thước hình"
+          }
+        }
+      }
+    },
     "Slower or faster. Voices keep their pitch.": {
       "localizations": {
         "vi": {
@@ -2386,6 +2770,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nhỏ hơn GIF và đủ màu. Cho web và trò chuyện."
+          }
+        }
+      }
+    },
+    "Smaller than a JPEG at the same look. For Apple devices from 2023 on.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhẹ hơn JPEG mà nhìn vẫn như nhau. Cho thiết bị Apple từ 2023 trở đi."
           }
         }
       }
@@ -2458,6 +2852,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tốc độ"
+          }
+        }
+      }
+    },
+    "Split here": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tách tại đây"
           }
         }
       }
@@ -2603,6 +3007,16 @@
         }
       }
     },
+    "Take out": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ đi"
+          }
+        }
+      }
+    },
     "Takes seconds, and not a pixel changes.": {
       "localizations": {
         "vi": {
@@ -2643,6 +3057,16 @@
         }
       }
     },
+    "The JPEG is packed as it is, and FormatChef can give the very same file back.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh JPEG được đóng gói y nguyên, và FormatChef lấy lại được đúng tệp cũ."
+          }
+        }
+      }
+    },
     "The action Convert Files takes files and a preset, and hands the new files on to the next action.": {
       "localizations": {
         "vi": {
@@ -2663,6 +3087,16 @@
         }
       }
     },
+    "The encoder gave up: %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ mã hoá dừng giữa chừng: %@"
+          }
+        }
+      }
+    },
     "The file with your presets can't be read": {
       "localizations": {
         "vi": {
@@ -2673,12 +3107,32 @@
         }
       }
     },
+    "The filter “%@” can't be used here: it can reach other files, or isn't in FormatChef's ffmpeg.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không dùng được bộ lọc “%@” ở đây: nó có thể đụng tới tệp khác, hoặc không có trong ffmpeg của FormatChef."
+          }
+        }
+      }
+    },
     "The frame around the part that stays": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Khung quanh phần được giữ lại"
+          }
+        }
+      }
+    },
+    "The original JPEG": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp JPEG gốc"
           }
         }
       }
@@ -2713,6 +3167,26 @@
         }
       }
     },
+    "The parts are put together in this order.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các đoạn được ghép lại theo thứ tự này."
+          }
+        }
+      }
+    },
+    "The parts are put together in this order. Subtitles inside the film are left out.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các đoạn được ghép lại theo thứ tự này. Phụ đề có sẵn trong phim sẽ bị bỏ."
+          }
+        }
+      }
+    },
     "The picture already is what you ask for, so it is kept as it is.": {
       "localizations": {
         "vi": {
@@ -2729,6 +3203,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Khung hình ở %@"
+          }
+        }
+      }
+    },
+    "The picture is packed as it is. With its details taken out, the very same JPEG can't be had back.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình được đóng gói y nguyên. Vì đã bỏ thông tin ảnh, không lấy lại được đúng tệp JPEG cũ."
+          }
+        }
+      }
+    },
+    "The picture isn't encoded here, so filters for it do nothing.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình ở đây không được mã hoá, nên bộ lọc cho hình không có tác dụng."
           }
         }
       }
@@ -2843,6 +3337,16 @@
         }
       }
     },
+    "This JPEG XL was made from a JPEG. You get that file back, byte for byte.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh JPEG XL này được tạo từ một ảnh JPEG. Bạn lấy lại đúng tệp đó, không sai một byte."
+          }
+        }
+      }
+    },
     "This already is a JPEG. Encoding it again costs a little quality and can make it larger.": {
       "localizations": {
         "vi": {
@@ -2933,12 +3437,42 @@
         }
       }
     },
+    "This part doesn't stay": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đoạn này không được giữ"
+          }
+        }
+      }
+    },
     "This preset is no longer in FormatChef. Choose another one.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Preset này không còn trong FormatChef. Hãy chọn preset khác."
+          }
+        }
+      }
+    },
+    "Time": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giờ"
+          }
+        }
+      }
+    },
+    "Today's date": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngày hôm nay"
           }
         }
       }
@@ -3097,6 +3631,16 @@
         }
       }
     },
+    "Use": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng"
+          }
+        }
+      }
+    },
     "Use for New Pictures": {
       "localizations": {
         "vi": {
@@ -3133,6 +3677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dùng cho tệp mới"
+          }
+        }
+      }
+    },
+    "Use these parts": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng các đoạn này"
           }
         }
       }
@@ -3331,6 +3885,26 @@
         }
       }
     },
+    "What it becomes": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kết quả"
+          }
+        }
+      }
+    },
+    "What stays, all together": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tổng phần được giữ"
+          }
+        }
+      }
+    },
     "What they become, unless you choose otherwise": {
       "localizations": {
         "vi": {
@@ -3431,6 +4005,16 @@
         }
       }
     },
+    "Your arguments for ffmpeg: %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tham số bạn thêm cho ffmpeg: %@"
+          }
+        }
+      }
+    },
     "Your choices can't be saved: the disk may be full, or the folder of FormatChef's settings can't be written.": {
       "localizations": {
         "vi": {
@@ -3481,16 +4065,6 @@
         }
       }
     },
-    "ffmpeg gave up: %@": {
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ffmpeg dừng lại: %@"
-          }
-        }
-      }
-    },
     "in %lld of %lld files": {
       "localizations": {
         "vi": {
@@ -3531,6 +4105,16 @@
         }
       }
     },
+    "nothing lost": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "không mất gì"
+          }
+        }
+      }
+    },
     "quality %lld": {
       "localizations": {
         "vi": {
@@ -3547,6 +4131,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "đang chờ"
+          }
+        }
+      }
+    },
+    "“%@” isn't an option. Options start with a hyphen, and text with spaces needs quotation marks.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” không phải là tuỳ chọn. Tùy chọn bắt đầu bằng dấu gạch nối, còn chữ có khoảng trắng thì phải để trong dấu nháy."
           }
         }
       }

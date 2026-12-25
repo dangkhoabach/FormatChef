@@ -84,11 +84,15 @@ public struct ImageSettings: Hashable, Codable, Sendable {
     public var quality: Int
     /// Camera, date and place. The colour profile always stays.
     public var keepsMetadata: Bool
+    /// JPEG XL only: every pixel stays, and a JPEG is packed so that the very same file can be had back.
+    /// For a JPEG made from such a JPEG XL, false encodes it anew instead of giving that file back.
+    public var lossless: Bool?
 
-    public init(resize: ImageResize = .original, quality: Int = 80, keepsMetadata: Bool = true) {
+    public init(resize: ImageResize = .original, quality: Int = 80, keepsMetadata: Bool = true, lossless: Bool? = nil) {
         self.resize = resize
         self.quality = quality
         self.keepsMetadata = keepsMetadata
+        self.lossless = lossless
     }
 }
 
@@ -101,10 +105,12 @@ public struct ConversionSettings: Hashable, Codable, Sendable {
     public var image: ImageSettings
     /// Times the speed of the original; nil keeps it. The sound keeps its pitch.
     public var speed: Double?
+    /// More arguments for ffmpeg, as they were typed; `ExtraArguments` reads them.
+    public var ffmpegArguments: String?
 
     public init(
         format: OutputFormat, video: VideoSettings = VideoSettings(codec: .h264), audio: AudioSettings = AudioSettings(),
-        animation: AnimationSettings = AnimationSettings(), image: ImageSettings = ImageSettings(), speed: Double? = nil
+        animation: AnimationSettings = AnimationSettings(), image: ImageSettings = ImageSettings(), speed: Double? = nil, ffmpegArguments: String? = nil
     ) {
         self.format = format
         self.video = video
@@ -112,6 +118,7 @@ public struct ConversionSettings: Hashable, Codable, Sendable {
         self.animation = animation
         self.image = image
         self.speed = speed
+        self.ffmpegArguments = ffmpegArguments
         fit()
     }
 
@@ -236,17 +243,41 @@ public struct JoinedPart: Hashable, Codable, Sendable {
 
 public struct FileOptions: Hashable, Codable, Sendable {
     public var cut: TimeRangeCut?
+    /// Several parts of the file, put together in the new one; `cut` is nil then.
+    public var parts: [TimeRangeCut]?
+    /// Which of the files it was divided into this one is, from 1.
+    public var partNumber: Int?
     public var crop: CropArea?
     public var audio: AudioChoice
     public var subtitles: SubtitleChoice?
     /// The files this one is put together from, in order, itself included; empty for a file by itself.
     public var joined: [JoinedPart]
 
-    public init(cut: TimeRangeCut? = nil, crop: CropArea? = nil, audio: AudioChoice = .all, subtitles: SubtitleChoice? = nil, joined: [JoinedPart] = []) {
+    public init(cut: TimeRangeCut? = nil, parts: [TimeRangeCut]? = nil, crop: CropArea? = nil, audio: AudioChoice = .all, subtitles: SubtitleChoice? = nil, joined: [JoinedPart] = []) {
         self.cut = cut
+        self.parts = parts
         self.crop = crop
         self.audio = audio
         self.subtitles = subtitles
         self.joined = joined
+    }
+
+    /// Seconds of the original that go into the new file; nil when all of it does.
+    public var keptDuration: Double? { parts.map { $0.reduce(0) { $0 + $1.duration } } ?? cut?.duration }
+
+    /// Several parts of one file are put together the way several files are: what the file is then, and how it is made.
+    func assembled(_ source: URL, _ info: MediaInfo) -> (options: FileOptions, info: MediaInfo) {
+        guard let parts, joined.isEmpty else { return (self, info) }
+        var file = info, options = self
+        // One sound goes in: the one chosen, or the first.
+        if case .track(let index) = audio {
+            file.audio = info.audio.filter { $0.index == index }
+            options.audio = .all
+        }
+        options.joined = parts.map { JoinedPart(source: source, info: file, cut: $0, crop: crop) }
+        options.crop = nil
+        // A subtitle track can't be taken apart; one drawn on the picture is drawn on each part.
+        if case .track = subtitles?.mode { options.subtitles = nil }
+        return (options, .joined(options.joined))
     }
 }

@@ -5,7 +5,7 @@ import ImageIO
 import libwebp
 import UniformTypeIdentifiers
 
-/// Pictures, read and written by ImageIO; WebP is written by libwebp, since ImageIO only reads it.
+/// Pictures, read and written by ImageIO, which only reads WebP and JPEG XL: libwebp writes the first here, `JPEGXL` has the second.
 public enum ImageConverter {
     /// Nil when the file is no picture, or a moving one, which ffmpeg reads.
     public static func inspect(_ file: URL) -> MediaInfo? {
@@ -14,7 +14,8 @@ public enum ImageConverter {
         let isAnimated = CGImageSourceGetCount(source) > 1 && [UTType.gif.identifier, UTType.png.identifier, UTType.webP.identifier].contains(identifier)
         guard !isAnimated, let size = size(of: source) else { return nil }
         let bytes = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int64) ?? nil
-        return MediaInfo(kind: .image, formatName: (type.preferredFilenameExtension ?? file.pathExtension).uppercased(), fileSize: bytes ?? 0, imageSize: size)
+        return MediaInfo(kind: .image, formatName: (type.preferredFilenameExtension ?? file.pathExtension).uppercased(), fileSize: bytes ?? 0, imageSize: size,
+                         holdsJPEG: identifier == "public.jpeg-xl" && JPEGXL.holdsJPEG(file) ? true : nil)
     }
 
     /// Upright, as it is shown.
@@ -47,45 +48,63 @@ public enum ImageConverter {
         }
     }
 
+    /// A picture as it will be written.
+    struct Picture {
+        var image: CGImage
+        /// What ImageIO writes beside the pixels.
+        var metadata: [CFString: Any]
+        var size: PixelSize { PixelSize(image.width, image.height) }
+    }
+
+    /// Reads the picture upright, cut out and at the size asked for.
+    static func read(_ file: URL, settings: ImageSettings, crop: CropArea?) throws -> Picture {
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let size = size(of: source) else { throw ConversionFailure.unreadable }
+        let index = CGImageSourceGetPrimaryImageIndex(source)
+        let part = crop?.size(in: size) ?? size
+        let wanted = outputSize(of: part, resize: settings.resize)
+        // The whole picture, as large as it takes for the part to come out right.
+        let whole = crop == nil ? wanted.longSide : Int((Double(size.longSide) * Double(wanted.longSide) / Double(part.longSide)).rounded())
+        // Drawn upright, so the orientation tag is left out below.
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: whole, kCGImageSourceShouldCacheImmediately: true,
+        ]
+        // Drawing blends what is half see-through: where every pixel has to stay, the picture is taken as it is in the file.
+        let isUpright = (CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any])?[kCGImagePropertyOrientation] as? UInt32 ?? 1 == 1
+        let takesPixels = settings.lossless == true && isUpright && wanted == size
+        guard var image = takesPixels ? CGImageSourceCreateImageAtIndex(source, index, nil) : CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { throw ConversionFailure.unreadable }
+        if let crop {
+            let room = PixelSize(image.width, image.height), size = crop.size(in: room)
+            let corner = CGPoint(x: (crop.x * Double(room.width)).rounded(), y: (crop.y * Double(room.height)).rounded())
+            guard let cut = image.cropping(to: CGRect(origin: corner, size: CGSize(width: size.width, height: size.height))) else { throw ConversionFailure.unreadable }
+            image = cut
+        }
+        return Picture(image: image, metadata: settings.keepsMetadata ? metadata(of: source, at: index) : [:])
+    }
+
     @discardableResult
     public static func convert(_ file: URL, to output: URL, format: OutputFormat, settings: ImageSettings, crop: CropArea? = nil) throws -> PixelSize {
         // Each picture's memory goes when it is done, not when the thread gets round to it.
         try autoreleasepool {
-            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let size = size(of: source) else { throw ConversionFailure.unreadable }
-            let index = CGImageSourceGetPrimaryImageIndex(source)
-            let part = crop?.size(in: size) ?? size
-            let wanted = outputSize(of: part, resize: settings.resize)
-            // The whole picture, as large as it takes for the part to come out right.
-            let whole = crop == nil ? wanted.longSide : Int((Double(size.longSide) * Double(wanted.longSide) / Double(part.longSide)).rounded())
-            // Drawn upright, so the orientation tag is left out below.
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: whole, kCGImageSourceShouldCacheImmediately: true,
-            ]
-            guard var image = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { throw ConversionFailure.unreadable }
-            if let crop {
-                let room = PixelSize(image.width, image.height), size = crop.size(in: room)
-                let corner = CGPoint(x: (crop.x * Double(room.width)).rounded(), y: (crop.y * Double(room.height)).rounded())
-                guard let cut = image.cropping(to: CGRect(origin: corner, size: CGSize(width: size.width, height: size.height))) else { throw ConversionFailure.unreadable }
-                image = cut
-            }
+            let picture = try read(file, settings: settings, crop: crop)
+            var image = picture.image
             if format == .jpeg, hasAlpha(image) { image = try onWhite(image) }
 
             if format == .webp {
                 guard let data = WebPEncoder.encode(image, quality: settings.quality) else { throw ConversionFailure.encoder(message: "WebP") }
                 try write(data, to: output)
-                return PixelSize(image.width, image.height)
+                return picture.size
             }
             // Into memory first: given a file, ImageIO writes to one with a name of its own beside it, and leaves that there when the disk is full.
             let data = NSMutableData()
             guard let type = typeIdentifier(format),
                   let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil) else { throw ConversionFailure.encoder(message: format.name) }
-            var properties: [CFString: Any] = settings.keepsMetadata ? metadata(of: source, at: index) : [:]
+            var properties = picture.metadata
             properties[kCGImageDestinationLossyCompressionQuality] = Double(settings.quality) / 100
             CGImageDestinationAddImage(destination, image, properties as CFDictionary)
             guard CGImageDestinationFinalize(destination) else { throw ConversionFailure.encoder(message: format.name) }
             try write(data as Data, to: output)
-            return PixelSize(image.width, image.height)
+            return picture.size
         }
     }
 
@@ -116,7 +135,32 @@ public enum ImageConverter {
         return kept
     }
 
-    private static func hasAlpha(_ image: CGImage) -> Bool {
+    /// The details as the blocks a file holds them in, by the names `cjxl` has for them. ImageIO only writes those into pictures,
+    /// so it is given a tiny one, and they are taken out of that.
+    static func rawDetails(_ metadata: [CFString: Any]) -> [(key: String, data: Data)] {
+        guard !metadata.isEmpty, let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+              let dot = context.makeImage() else { return [] }
+        let jpeg = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(jpeg, UTType.jpeg.identifier as CFString, 1, nil) else { return [] }
+        CGImageDestinationAddImage(destination, dot, metadata as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return [] }
+
+        let bytes = [UInt8](jpeg as Data)
+        var blocks: [(String, Data)] = [], position = 2
+        // Each block: FF, its kind, two bytes of length that count themselves.
+        while position + 4 <= bytes.count, bytes[position] == 0xFF, bytes[position + 1] != 0xDA {
+            let end = position + 2 + Int(bytes[position + 2]) << 8 + Int(bytes[position + 3])
+            guard end <= bytes.count else { break }
+            let content = bytes[(position + 4)..<end]
+            for (key, mark) in [("exif", "Exif\0\0"), ("xmp", "http://ns.adobe.com/xap/1.0/\0")] where bytes[position + 1] == 0xE1 && content.starts(with: mark.utf8) {
+                blocks.append((key, Data(content.dropFirst(mark.utf8.count))))
+            }
+            position = end
+        }
+        return blocks
+    }
+
+    static func hasAlpha(_ image: CGImage) -> Bool {
         ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
     }
 

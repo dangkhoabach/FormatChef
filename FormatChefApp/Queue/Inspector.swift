@@ -251,7 +251,7 @@ private struct SettingsRows: View {
         row("Codec") {
             Picker("Codec", selection: value(\.video.codec)) {
                 // Files put together are encoded: they hardly ever fit each other as they are.
-                ForEach(settings.format.videoCodecs.filter { !job.isJoined || $0 != .copy }, id: \.self) { Text(verbatim: Words.codec($0)).tag($0) }
+                ForEach(settings.format.videoCodecs.filter { !(job.isJoined || job.options.parts != nil) || $0 != .copy }, id: \.self) { Text(verbatim: Words.codec($0)).tag($0) }
             }
         }
         if keeps, settings.video.codec != .copy, job.options.cut?.mode != .fast {
@@ -294,7 +294,9 @@ private struct SettingsRows: View {
             if settings.video.codec != .proRes { bitRateRow("Sound quality") }
             loudnessRow
         }
+        if job.options.parts != nil, job.options.audio == .all, info.audio.count > 1 { note(Text("Parts that are put together keep one sound track: the first, or the one you choose.")) }
         if isSingle { SubtitleRows(job: job, row: { title, control in AnyView(row(title) { control }) }) }
+        argumentsRow
     }
 
     private enum RateKind { case quality, bitRate, targetSize }
@@ -382,6 +384,15 @@ private struct SettingsRows: View {
         loudnessRow
         speedRow
         cutRow
+        argumentsRow
+    }
+
+    @ViewBuilder
+    private var argumentsRow: some View {
+        row("More for ffmpeg") { ArgumentsButton(text: settings.ffmpegArguments) { new in change { $0.ffmpegArguments = new } } }
+        if let own = try? ExtraArguments(settings.ffmpegArguments), !own.videoFilters.isEmpty, settings.format.family == .audio || CommandPlanner.keepsVideo(info, settings: settings, options: job.options) {
+            note(Text("The picture isn't encoded here, so filters for it do nothing."))
+        }
     }
 
     private var loudnessRow: some View {
@@ -477,6 +488,7 @@ private struct SettingsRows: View {
         cropRow
         speedRow
         cutRow
+        argumentsRow
         if let duration = CommandPlanner.duration(info, settings: settings, options: job.options), duration > 30 {
             note(Text("More than half a minute makes a very large file. Cut out the part you need."))
         }
@@ -506,7 +518,22 @@ private struct SettingsRows: View {
         case .percent(let percent):
             row("Percent") { NumberField(value: percent, range: 1...100, unit: "%") { new in change { $0.image.resize = .percent(new) } } }
         }
-        if !settings.format.isLossless {
+        let isKept = info.canGiveJPEGBack(settings, crop: job.options.crop)
+        if isKept {
+            row("The original JPEG") {
+                Toggle("The original JPEG", isOn: Binding(get: { settings.image.lossless != false }, set: { new in change { $0.image.lossless = new ? nil : false } })).toggleStyle(.switch).controlSize(.mini)
+            }
+            if settings.image.lossless != false { note(Text("This JPEG XL was made from a JPEG. You get that file back, byte for byte.")) }
+        }
+        if settings.format == .jxl {
+            row("Keep every pixel") {
+                Toggle("Keep every pixel", isOn: Binding(get: { settings.image.lossless == true }, set: { new in change { $0.image.lossless = new ? true : nil } })).toggleStyle(.switch).controlSize(.mini)
+            }
+            if settings.image.lossless == true, ["JPG", "JPEG"].contains(info.formatName), settings.image.resize == .original, job.options.crop == nil {
+                note(settings.image.keepsMetadata ? Text("The JPEG is packed as it is, and FormatChef can give the very same file back.") : Text("The picture is packed as it is. With its details taken out, the very same JPEG can't be had back."))
+            }
+        }
+        if !settings.format.isLossless, !(settings.format == .jxl && settings.image.lossless == true), !(isKept && settings.image.lossless != false) {
             VStack(spacing: 4) {
                 row("Quality") { Text(verbatim: "\(settings.image.quality)").font(.system(size: 12.5, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.text) }
                 Slider(value: Binding(get: { Double(settings.image.quality) }, set: { new in change { $0.image.quality = Int(new.rounded()) } }), in: 10...100) { Text("Quality") }
@@ -532,7 +559,9 @@ private struct SettingsRows: View {
             row("Cut") {
                 Button { isCutting = true } label: {
                     if let cut = job.options.cut {
-                        Text(verbatim: "\(Timecode.text(cut.start, isRough: true)) – \(Timecode.text(cut.end, isRough: true))").monospacedDigit()
+                        Text(verbatim: Words.range(cut)).monospacedDigit()
+                    } else if let parts = job.options.parts, let kept = job.options.keptDuration {
+                        Text("\(parts.count) parts, \(Timecode.text(kept, isRough: true))").monospacedDigit()
                     } else {
                         Text("Whole file")
                     }
@@ -608,6 +637,10 @@ private struct SubtitleRows: View {
     private var choice: SubtitleChoice? { job.options.subtitles }
     /// Drawing on the picture means encoding it.
     private var canBurn: Bool { job.settings.video.codec != .copy && job.options.cut?.mode != .fast }
+    /// A track has the times of the whole film.
+    private var canBeTrack: Bool { job.options.parts == nil }
+
+    private var isBurned: Bool { if case .burned = choice?.mode { true } else { false } }
 
     var body: some View {
         row("Subtitles", AnyView(Menu {
@@ -620,10 +653,10 @@ private struct SubtitleRows: View {
         }))
         if let choice {
             row("Shown as", AnyView(Picker("Shown as", selection: Binding(
-                get: { if case .burned = choice.mode { true } else { false } },
+                get: { isBurned },
                 set: { burned in change { $0.mode = burned ? .burned(SubtitleStyle()) : .track } }
             )) {
-                Text("A track to switch on").tag(false)
+                if canBeTrack || !isBurned { Text("A track to switch on").tag(false) }
                 if canBurn { Text("Part of the picture").tag(true) }
             }))
             switch choice.mode {
@@ -665,7 +698,7 @@ private struct SubtitleRows: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = SubtitleFile.extensions.compactMap { UTType(filenameExtension: $0) }
         guard panel.runModal() == .OK, let file = panel.url else { return }
-        queue.changeOptions(job.id) { $0.subtitles = SubtitleChoice(file: file, language: AppLocale.selected == .vi ? "vie" : nil) }
+        queue.changeOptions(job.id) { $0.subtitles = SubtitleChoice(file: file, mode: canBeTrack ? .track : .burned(SubtitleStyle()), language: AppLocale.selected == .vi ? "vie" : nil) }
     }
 
     static let languages = ["vie", "eng", "jpn", "kor", "zho", "tha", "fra", "deu", "spa", "por", "ita", "rus"]
@@ -718,6 +751,72 @@ struct NumberField: View {
 extension View {
     /// Sheets don't get the window's language.
     func inAppLanguage() -> some View { environment(\.locale, AppLocale.selected.locale).themed() }
+}
+
+// MARK: - Arguments of one's own
+
+/// What goes to ffmpeg beside what the rows above say, typed in a small window of its own.
+private struct ArgumentsButton: View {
+    let text: String?
+    let change: (String?) -> Void
+    @State private var isTyping = false
+
+    var body: some View {
+        Button { isTyping = true } label: {
+            if let text { Text(verbatim: text).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.tail).frame(maxWidth: 110) } else { Text("Nothing") }
+        }
+        .help(Text(verbatim: text ?? ""))
+        .popover(isPresented: $isTyping, arrowEdge: .leading) { ArgumentsEditor(text: text ?? "", change: change).inAppLanguage() }
+    }
+}
+
+struct ArgumentsEditor: View {
+    @State var text: String
+    let change: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private static let example = "-vf hue=s=0 -metadata title=\"2026\""
+
+    private var problem: ExtraArguments.Problem? {
+        do { _ = try ExtraArguments(text); return nil } catch { return error }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("More for ffmpeg").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text)
+            Text("Added to the command FormatChef makes. Filters come after its own.").font(.system(size: 12)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $text)
+                .font(.system(size: 12.5, design: .monospaced))
+                .autocorrectionDisabled()
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .frame(height: 84)
+                .background(Theme.well, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
+                .accessibilityLabel("More for ffmpeg")
+            if let problem {
+                Label { Text(verbatim: Words.problem(problem)) } icon: { Image(systemName: "exclamationmark.triangle") }
+                    .font(.system(size: 12)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("For example: \(Self.example)").font(.system(size: 11.5)).foregroundStyle(Theme.tertiaryText).textSelection(.enabled)
+            }
+            HStack {
+                Button("Take out") { use("") }.sideButton().disabled(text.isEmpty)
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).sideButton()
+                MainButton("Use") { use(text) }.disabled(problem != nil).keyboardShortcut(.return, modifiers: .command)
+            }
+        }
+        .padding(16)
+        .frame(width: 360)
+        .background(Theme.window)
+    }
+
+    private func use(_ new: String) {
+        let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        change(new.isEmpty ? nil : new)
+        dismiss()
+    }
 }
 
 // MARK: - Command and log

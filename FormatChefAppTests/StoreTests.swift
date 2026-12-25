@@ -29,6 +29,7 @@ struct SettingsStoreTests {
         store.settings.presetIDs["video"] = "smaller"
         store.settings.folder = folder.url.path
         store.settings.notifies = true
+        store.settings.nameTemplate = "{date} {name}"
         let next = SettingsStore(file: folder.file("settings.json"))
         #expect(next.settings == store.settings && next.folder?.path == folder.url.path && !next.saveFailed)
     }
@@ -89,9 +90,9 @@ struct PresetStoreTests {
 struct FileIntakeTests {
     @Test func foldersAreOpenedAndOnlyMediaIsTaken() throws {
         let folder = try Folder()
-        for name in ["b 10.mkv", "b 2.mkv", "deep/er/c.HEIC", "deep/song.opus", "notes.txt", "list.m3u8", "drawing.svg", "paper.pdf", ".hidden.mp4", "Some.app/Contents/film.mp4"] { try folder.write(name) }
+        for name in ["b 10.mkv", "b 2.mkv", "deep/er/c.HEIC", "deep/song.opus", "e.jxl", "notes.txt", "list.m3u8", "drawing.svg", "paper.pdf", ".hidden.mp4", "Some.app/Contents/film.mp4"] { try folder.write(name) }
         let names = FileIntake.files(from: [folder.url]).map(\.lastPathComponent)
-        #expect(names == ["b 2.mkv", "b 10.mkv", "c.HEIC", "song.opus"])
+        #expect(names == ["b 2.mkv", "b 10.mkv", "c.HEIC", "song.opus", "e.jxl"])
         // By itself anything is taken: the list says what is wrong with it.
         #expect(FileIntake.files(from: [folder.file("notes.txt")]).count == 1)
     }

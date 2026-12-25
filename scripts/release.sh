@@ -34,7 +34,7 @@ IDENTITY=$(sed -nE 's/^CODE_SIGN_IDENTITY *= *(.*)$/\1/p' Local.xcconfig)
 command -v create-dmg >/dev/null || { echo "Error: create-dmg not found. Run: brew install create-dmg" >&2; exit 1; }
 
 # Does nothing when the pins and the script have not changed.
-echo "==> ffmpeg and ffprobe"
+echo "==> ffmpeg, ffprobe, cjxl and djxl"
 ./scripts/build-ffmpeg.sh
 # shellcheck source=media-pins.sh
 source scripts/media-pins.sh
@@ -135,7 +135,7 @@ ACTION_PATH="$APP_PATH/Contents/PlugIns/$ACTION_NAME.appex"
 ENTITLEMENTS=$(codesign -d --entitlements :- "$ACTION_PATH" 2>/dev/null | grep -oE '<key>[^<]+</key>' | sort | tr -d '\n')
 EXPECTED='<key>com.apple.security.app-sandbox</key><key>com.apple.security.files.user-selected.read-only</key>'
 [ "$ENTITLEMENTS" = "$EXPECTED" ] || { echo "Error: unexpected entitlements of the Quick Action: $ENTITLEMENTS" >&2; exit 1; }
-for tool in Resources/bin/ffmpeg Resources/bin/ffprobe "PlugIns/$ACTION_NAME.appex"; do
+for tool in Resources/bin/{ffmpeg,ffprobe,cjxl,djxl} "PlugIns/$ACTION_NAME.appex"; do
   TOOL_PATH="$APP_PATH/Contents/$tool"
   SIGNATURE=$(codesign -dvv "$TOOL_PATH" 2>&1)
   grep -q 'flags=.*runtime' <<< "$SIGNATURE" && grep -q "^TeamIdentifier=$EXPECTED_TEAM\$" <<< "$SIGNATURE" || {
@@ -153,8 +153,8 @@ echo "    team OK, entitlements OK, hardened runtime OK, architectures: $ARCHS_B
 # half the download, and goes up as its own platform at admin.dangkhoabach.vn, "macOS (Apple
 # Silicon)" and "macOS (Intel)". The appcast offers each Mac its own, so the copies already
 # installed keep updating. ditto --arch thins every Mach-O in the bundle; each slice carries its
-# own signature. ffmpeg and ffprobe, thinned too, are sealed resources of the app, so the app
-# itself is signed again, with the same identity and entitlements, which the checks below confirm.
+# own signature. The programs in Resources/bin, thinned too, are sealed resources of the app, so it
+# is signed again, with the same identity and entitlements, which the checks below confirm.
 thin_app() {
   local arch=$1
   THIN_PATH="$BUILD_DIR/thin-$arch/$APP_NAME.app"
@@ -167,7 +167,7 @@ thin_app() {
     exit 1
   }
   local program
-  for program in "MacOS/$APP_NAME" Resources/bin/ffmpeg Resources/bin/ffprobe "PlugIns/$ACTION_NAME.appex/Contents/MacOS/$ACTION_NAME"; do
+  for program in "MacOS/$APP_NAME" Resources/bin/{ffmpeg,ffprobe,cjxl,djxl} "PlugIns/$ACTION_NAME.appex/Contents/MacOS/$ACTION_NAME"; do
     [ "$(lipo -archs "$THIN_PATH/Contents/$program")" = "$arch" ] || {
       echo "Error: $program of the $arch build is not $arch only." >&2
       exit 1

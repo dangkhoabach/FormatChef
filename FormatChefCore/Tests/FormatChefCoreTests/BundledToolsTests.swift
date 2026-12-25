@@ -39,7 +39,7 @@ struct BundledToolsTests {
         let pins = try String(contentsOf: root.appendingPathComponent("scripts/media-pins.sh"), encoding: .utf8)
         let notices = try String(contentsOf: root.appendingPathComponent("THIRD-PARTY-NOTICES.md"), encoding: .utf8)
         let versions = pins.split(separator: "\n").filter { $0.contains("_VERSION=") }.compactMap { $0.split(separator: "\"").dropFirst().first }
-        #expect(versions.count == 11)
+        #expect(versions.count == 15)
         for version in versions { #expect(notices.contains(version), "\(version)") }
     }
 }
