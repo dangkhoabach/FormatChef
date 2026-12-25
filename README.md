@@ -63,7 +63,7 @@ It runs in English and Vietnamese, light and dark.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/presets-dark.webp"><img src="docs/screenshots/presets-light.webp" alt="The built-in presets for video, each named after what the file is for"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cut-dark.webp"><img src="docs/screenshots/cut-light.webp" alt="The cut sheet: a strip of the film with the part to keep, its start and end, and the picture it starts at"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cut-dark.webp"><img src="docs/screenshots/cut-light.webp" alt="The cut sheet: a strip of the film with three parts to keep, the start and end of the chosen one, the picture it starts at, and a file for each part"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menubar-dark.webp"><img src="docs/screenshots/menubar-light.webp" width="360" alt="The menu bar panel: the time left, the size before and after, and what runs and waits"></picture>
 
