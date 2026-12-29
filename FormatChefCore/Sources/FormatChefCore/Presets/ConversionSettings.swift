@@ -134,6 +134,8 @@ public struct ConversionSettings: Hashable, Codable, Sendable {
         fit()
     }
 
+    public static let shortSideOf4K = 2160
+
     /// Pictures out of a film, rather than a picture out of a picture.
     public var takesFrames: Bool { format.family == .image && frames != nil }
 

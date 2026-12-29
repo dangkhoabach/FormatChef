@@ -5,15 +5,18 @@ import Observation
 /// Writes down what the list still has to do, a second after it changes, so that it is there again after a quit or a crash.
 @MainActor
 final class QueueStore {
-    private struct Contents: Codable, Equatable {
+    private nonisolated struct Contents: Codable, Equatable {
         var version = 1
         var jobs: [SavedJob]
     }
 
     private let file: URL
     private let queue: ConversionQueue
-    private var written: [SavedJob] = []
+    private var written: [SavedJob]? = []
+    private var isStarted = false
     private var isStopped = false
+    private var willSave = false
+    private let writer = DispatchQueue(label: "com.dangkhoabach.formatchef.queue")
 
     init(file: URL, queue: ConversionQueue) {
         self.file = file
@@ -26,29 +29,33 @@ final class QueueStore {
             written = contents.jobs
             queue.restore(contents.jobs)
         }
-        watch()
+        isStarted = true
     }
 
-    private func watch() {
-        withObservationTracking { _ = queue.unfinished } onChange: { [weak self] in
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(1))
-                guard let self, !self.isStopped else { return }
-                self.save()
-                self.watch()
-            }
+    func saveSoon() {
+        guard isStarted, !willSave else { return }
+        willSave = true
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            willSave = false
+            save()
         }
     }
 
-    func save() {
+    private func save() {
         let jobs = queue.unfinished
         guard !isStopped, jobs != written else { return }
-        if (try? JSONEncoder().encode(Contents(jobs: jobs)).write(to: file, options: .atomic)) != nil { written = jobs }
+        written = jobs
+        // Ten thousand files are a few megabytes: not on the main thread.
+        writer.async { [file] in try? JSONEncoder().encode(Contents(jobs: jobs)).write(to: file, options: .atomic) }
     }
 
     /// For quitting: what is stopped from here on was still to be done.
     func stop() {
+        // Once more in any case: the last time there may have been no room for it.
+        written = nil
         save()
         isStopped = true
+        writer.sync {}
     }
 }

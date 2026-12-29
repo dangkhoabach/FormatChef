@@ -108,7 +108,7 @@ private struct WatchedFolderCard: View {
             row("Preset") {
                 Menu {
                     Toggle("As for other new files", isOn: Binding(get: { folder.presetID == nil }, set: { _ in store.setPreset(nil, of: folder.id) }))
-                    PresetMenuItems(families: OutputFormat.Family.allCases, chosen: folder.presetID) { store.setPreset($0.id, of: folder.id) }
+                    PresetMenuItems(groups: PresetGroup.allCases, chosen: folder.presetID) { store.setPreset($0.id, of: folder.id) }
                 } label: {
                     if folder.presetID == nil {
                         Text("As for other new files")

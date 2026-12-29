@@ -79,7 +79,8 @@ struct ContentView: View {
         let count = switch section {
         case .own: PresetStore.shared.own.count
         case .folders: WatchedFolders.shared.folders.count(where: \.isOn)
-        default: section.isQueue ? queue.jobs.count(where: section.shows) : 0
+        case .all: queue.jobs.count
+        default: section.files(queue.sum)?.count ?? 0
         }
         if count > 0 {
             Text(count, format: .number)

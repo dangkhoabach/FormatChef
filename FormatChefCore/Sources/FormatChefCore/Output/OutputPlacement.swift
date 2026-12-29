@@ -17,6 +17,16 @@ public enum OutputPlacement {
         }
     }
 
+    /// What the disk with that folder has left; nil when it doesn't say.
+    public static func freeBytes(in folder: URL) -> Int64? {
+        var folder = folder
+        // Asked once and remembered otherwise.
+        folder.removeAllCachedResourceValues()
+        let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
+        // The larger one counts what macOS makes room for; only some disks have it.
+        return [values?.volumeAvailableCapacity.map(Int64.init), values?.volumeAvailableCapacityForImportantUsage].compactMap { $0 }.max()
+    }
+
     public static func temporaryURL(in folder: URL) -> URL {
         folder.appendingPathComponent(".formatchef-\(UUID().uuidString.lowercased()).partial")
     }

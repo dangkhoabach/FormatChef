@@ -74,13 +74,16 @@ struct ListTests {
         #expect(controller.queue.jobs.allSatisfy { $0.presetID == "jpeg" })
         controller.applyToAll(Preset.builtIn("webp")!)
         #expect(controller.queue.jobs.allSatisfy { $0.presetID == "webp" })
-        #expect(controller.edited.count == 1)
+        // The settings beside the list follow it a moment later.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(controller.chosen.edited.map(\.id) == [controller.queue.jobs[0].id])
     }
 
     @Test func pagesShowTheirPartOfTheList() async throws {
         _ = try await filled(1)
         let job = controller.queue.jobs[0]
-        #expect(SidebarSection.allCases.filter { $0.isQueue && $0.shows(job) } == [.all])
+        let sum = controller.queue.sum
+        #expect(SidebarSection.allCases.filter { $0.isQueue && $0.files(sum)?.contains(job.id) != false } == [.all])
     }
 }
 

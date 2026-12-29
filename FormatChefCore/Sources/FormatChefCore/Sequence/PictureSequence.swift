@@ -29,6 +29,8 @@ public struct PictureSequence: Hashable, Codable, Sendable {
     public var id: UUID
     /// The folder that was chosen, or the first of the files.
     public var source: URL
+    /// The first picture that can be read, to show for all of them.
+    public var cover: URL
     /// What the film is called.
     public var name: String
     public var count: Int

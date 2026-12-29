@@ -1,5 +1,5 @@
 import AppKit
-import FormatChefCore
+@testable import FormatChefCore
 import SwiftUI
 import Testing
 @testable import FormatChef
@@ -220,6 +220,90 @@ struct RenderTests {
         controller.divide(film.id, into: (0..<3).map { TimeRangeCut(start: Double($0) * 30, end: Double($0 + 1) * 30, mode: .fast) })
         try await until { queue.jobs.filter { $0.options.partNumber != nil }.allSatisfy { $0.estimate != nil } }
         try await page(.all, "divided", large)
+        await queue.shutDown()
+        controller.remove(Set(queue.jobs.map(\.id)))
+    }
+
+    /// Films from pictures, and pictures out of films.
+    @Test func renderPictures() async throws {
+        let languageBefore = UserDefaults.standard.string(forKey: "languagePreference")
+        defer { UserDefaults.standard.set(languageBefore, forKey: "languagePreference") }
+        let folder = try Folder(), harbour = folder.file("Harbour at dawn")
+        let sky = { (size: String, rate: Int, seconds: Int, colors: String) in "-f lavfi -i gradients=s=\(size):r=\(rate):d=\(seconds):\(colors):nb_colors=2:speed=0.02" }
+        try FileManager.default.createDirectory(at: harbour, withIntermediateDirectories: true)
+        try await clip(harbour.appendingPathComponent("IMG_%04d.jpg"), sky("4000x3000", 30, 4, "c0=0xf9c9a7:c1=0x7a4a63"))
+        try await clip(harbour.appendingPathComponent("IMG_%04d.jpg"), sky("3000x4000", 30, 1, "c0=0xf9c9a7:c1=0x7a4a63") + " -frames:v 12 -start_number 121")
+        for number in [50, 51, 120] { try FileManager.default.removeItem(at: harbour.appendingPathComponent(String(format: "IMG_%04d.jpg", number))) }
+        for number in 1...40 { try folder.write(String(format: "Harbour at dawn/IMG_%04d.dng", number)) }
+        try folder.write("Harbour at dawn/Notes.txt")
+        try await clip(folder.file("Harbour, evening.mov"), sky("1920x1080", 30, 20, "c0=0x8fd3f4:c1=0x2b6f8a") + " -c:v hevc_videotoolbox -profile:v main10 -pix_fmt p010le -b:v 12M -tag:v hvc1")
+        for (name, colors) in [("Morning", "c0=0xf9c9a7:c1=0x7a4a63"), ("Noon", "c0=0x8fd3f4:c1=0x2b6f8a"), ("Night", "c0=0x2b2f63:c1=0x414a86")] {
+            try await clip(folder.file("\(name).jpg"), sky("2400x1800", 1, 1, colors) + " -frames:v 1")
+        }
+
+        let controller = QueueController.shared, queue = controller.queue
+        try await draw("presets-frames", BuiltInPresetsPage(group: .frames).themed(), NSSize(width: 1000, height: 420))
+        controller.add(["Morning", "Noon", "Night"].map { folder.file("\($0).jpg") })
+        try await until { queue.jobs.count == 3 && queue.jobs.allSatisfy { $0.state == .ready } }
+        controller.selection = Set(queue.jobs.map(\.id))
+        try await page(.all, "make-one-video", large)
+        controller.remove(controller.selection)
+
+        controller.makeFilm(from: [harbour])
+        controller.add([folder.file("Harbour, evening.mov")])
+        try await until { queue.jobs.count == 2 && queue.jobs.allSatisfy { $0.state == .ready } }
+        let film = queue.jobs[0], source = queue.jobs[1]
+        queue.apply(Preset.builtIn("smaller")!, to: [film.id])
+        queue.apply(Preset.builtIn("every-frame")!, to: [source.id])
+        queue.change([source.id]) { $0.frames?.mode = .oneIn(10) }
+        try await until { source.frames != nil }
+        controller.selection = [film.id]
+        try await page(.all, "pictures-ready", large)
+        try await page(.all, "pictures-ready-small", small)
+
+        func inspector(_ name: String, _ id: UUID, height: CGFloat = 900) async throws {
+            controller.selection = [id]
+            try await draw("settings-of-\(name)", Inspector().themed(), NSSize(width: 272, height: height))
+        }
+        try await inspector("sequence", film.id, height: 1240)
+        queue.changeOptions(film.id) { $0.sequence?.settings.speed = .secondsPerPicture(2); $0.sequence?.settings.fillsFrame = true; $0.sequence?.settings.usesRaw = true; $0.audio = .replace(folder.file("Song.m4a")) }
+        try await inspector("sequence-slow", film.id, height: 1300)
+        queue.apply(Preset.builtIn("gif")!, to: [film.id])
+        queue.changeOptions(film.id) { $0.sequence?.settings.speed = .length(1); $0.sequence?.settings.shape = .square; $0.sequence?.settings.usesRaw = false }
+        try await inspector("sequence-gif", film.id, height: 1000)
+        for (name, mode) in [("few", FrameSettings.Mode.oneIn(10)), ("second", .perSecond(1)), ("scenes", .scenes(0.3)), ("keys", .keyFrames), ("moment", .moment(7.4))] {
+            queue.change([source.id]) { $0.frames?.mode = mode }
+            if name == "scenes" { queue.change([source.id]) { $0.setFormat(.webp) } } else { queue.change([source.id]) { $0.setFormat(.png) } }
+            try await until { source.frames != nil }
+            try await inspector("frames-\(name)", source.id)
+        }
+
+        // Every state the lines can be in.
+        queue.apply(Preset.builtIn("smaller")!, to: [film.id])
+        queue.changeOptions(film.id) { $0.sequence?.settings = SequenceSettings(); $0.audio = .all }
+        queue.change([source.id]) { $0.frames?.mode = .oneIn(10) }
+        controller.start()
+        try await until { !queue.isWorking }
+        controller.selection = []
+        try await page(.all, "pictures-done", large)
+        queue.apply(Preset.builtIn("smaller")!, to: [film.id])
+        queue.change([source.id]) { $0.frames?.mode = .every }
+        film.state = .running
+        film.progress = ConversionProgress(fraction: 0.41, speed: 1.7, secondsLeft: 12)
+        source.state = .running
+        source.progress = ConversionProgress(fraction: 0.2, speed: 6, secondsLeft: 4, expectedBytes: 300_000_000)
+        try await page(.all, "pictures-working", large)
+        film.state = .failed(.picture(name: "IMG_0412.HEIC"))
+        source.state = .ready
+        (source.frames, source.freeBytes, source.origin) = (FrameEstimate(files: 21_720, bytes: 96_000_000_000), 58_000_000_000, .user)
+        try await page(.all, "pictures-no-room", small)
+        (source.frames, source.freeBytes, source.origin) = (FrameEstimate(files: 216_000, bytes: 122_000_000_000), 412_000_000_000, .watchedFolder)
+        film.info = nil
+        film.options.sequence = nil
+        film.state = .reading
+        film.found = ("Harbour at dawn", 10_000)
+        try await page(.all, "pictures-waiting", small)
+        try await draw("confirm-pictures", LargeOutputConfirm(job: source), NSSize(width: 440, height: 244))
         await queue.shutDown()
         controller.remove(Set(queue.jobs.map(\.id)))
     }

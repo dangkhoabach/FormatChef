@@ -99,6 +99,10 @@ public enum FramesPlanner {
 
     // MARK: - Names
 
+    static func fileName(_ number: Int, _ name: String, count: Int?, format: OutputFormat) -> String {
+        String(format: String(pattern(name, count: count, format: format).dropFirst(2)), number)
+    }
+
     /// "Film-%04d.png", as ffmpeg reads it: with as many digits as the last picture needs, and at least four.
     static func pattern(_ name: String, count: Int?, format: OutputFormat) -> String {
         let digits = max(4, String(count ?? 1_000_000 - 1).count)

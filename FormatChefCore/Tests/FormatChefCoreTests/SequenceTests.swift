@@ -205,7 +205,7 @@ struct SequenceScannerTests {
 struct SequenceModelTests {
     private func sequence(_ size: PixelSize = PixelSize(4000, 3000), count: Int = 1000) -> PictureSequence {
         PictureSequence(
-            id: UUID(), source: URL(fileURLWithPath: "/a"), name: "a", count: count, bytes: 5000, rawBytes: 25_000,
+            id: UUID(), source: URL(fileURLWithPath: "/a"), cover: URL(fileURLWithPath: "/a/1.jpg"), name: "a", count: count, bytes: 5000, rawBytes: 25_000,
             byName: .init(first: "1.jpg", last: "9.jpg", size: size, rawSize: PixelSize(6000, 4000)), byDate: nil, undated: 0, shapes: [133: count],
             missing: .init(), unreadable: .init(), rawCount: 0, otherFiles: 0
         )

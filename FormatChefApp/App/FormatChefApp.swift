@@ -47,13 +47,18 @@ struct FormatChefApp: App {
                     DispatchQueue.main.async { QueueController.shared.chooseFiles() }
                 }
                 .keyboardShortcut("o", modifiers: .command)
+                Button(menuTitle("New Video from Pictures…")) {
+                    WindowPresenter.show(.all)
+                    DispatchQueue.main.async { QueueController.shared.choosePictures() }
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
                 Divider()
                 Button(menuTitle("Convert")) { QueueController.shared.start() }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(QueueController.shared.queue.startable.isEmpty)
+                    .disabled(QueueController.shared.queue.sum.ready == 0)
                 Button(QueueController.shared.queue.isPaused ? menuTitle("Go on") : menuTitle("Pause")) { QueueController.shared.togglePause() }
                     .keyboardShortcut("p", modifiers: [.command, .option])
-                    .disabled(!QueueController.shared.queue.isWorking)
+                    .disabled(!QueueController.shared.queue.sum.isWorking)
             }
         }
     }

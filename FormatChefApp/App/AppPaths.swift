@@ -34,6 +34,8 @@ enum AppPaths {
     static let presets = support.appendingPathComponent("presets.json")
     /// What the list still had to do when the app quit.
     static let queue = support.appendingPathComponent("queue.json")
+    /// Which pictures the films in the list are made from.
+    static let sequences = support.appendingPathComponent("Sequences", isDirectory: true)
     static let watchedFolders = support.appendingPathComponent("watched-folders.json")
     /// The unfinished files being written, so that they can be removed after a crash.
     static let temporaryFiles = support.appendingPathComponent("temporary-files.json")

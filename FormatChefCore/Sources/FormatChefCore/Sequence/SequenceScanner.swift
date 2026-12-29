@@ -223,7 +223,7 @@ public enum SequenceScanner {
         }
         let byDate = undated == 0 && unreadable.count == 0 ? details.indices.sorted { (details[$0]!.taken!, $0) < (details[$1]!.taken!, $1) } : nil
         return (PictureSequence(
-            id: UUID(), source: listing.source, name: listing.name, count: files.count,
+            id: UUID(), source: listing.source, cover: files[firstReadable].url, name: listing.name, count: files.count,
             bytes: files.reduce(0) { $0 + $1.bytes }, rawBytes: files.reduce(0) { $0 + ($1.rawBytes ?? $1.bytes) },
             byName: span(Array(files.indices)), byDate: byDate.map(span), undated: undated, shapes: shapes, missing: listing.missing, unreadable: unreadable,
             rawCount: files.count { $0.raw != nil }, otherFiles: listing.otherFiles

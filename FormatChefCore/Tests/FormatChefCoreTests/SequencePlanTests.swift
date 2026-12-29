@@ -6,7 +6,7 @@ import Testing
 struct SequencePlanTests {
     private func options(_ size: PixelSize = PixelSize(4000, 3000), count: Int = 300, _ change: (inout SequenceSettings) -> Void = { _ in }) -> FileOptions {
         let span = PictureSequence.Span(first: "1.jpg", last: "9.jpg", size: size)
-        let pictures = PictureSequence(id: UUID(), source: URL(fileURLWithPath: "/Photos/Beach"), name: "Beach", count: count, bytes: 0, rawBytes: 0, byName: span, undated: 0, shapes: [:], missing: .init(), unreadable: .init(), rawCount: 0, otherFiles: 0)
+        let pictures = PictureSequence(id: UUID(), source: URL(fileURLWithPath: "/Photos/Beach"), cover: URL(fileURLWithPath: "/Photos/Beach/1.jpg"), name: "Beach", count: count, bytes: 0, rawBytes: 0, byName: span, undated: 0, shapes: [:], missing: .init(), unreadable: .init(), rawCount: 0, otherFiles: 0)
         var options = FileOptions()
         options.sequence = SequenceOptions(pictures: pictures)
         change(&options.sequence!.settings)

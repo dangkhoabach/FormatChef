@@ -39,12 +39,13 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// Whether the list shows the file on this page.
-    @MainActor
-    func shows(_ job: ConversionJob) -> Bool {
-        switch (self, job.state) {
-        case (.all, _), (.working, .waiting), (.working, .running), (.working, .paused), (.finished, .done), (.failed, .failed), (.failed, .unusable): true
-        default: false
+    /// The files of the list it shows; nil for all of them.
+    func files(_ sum: QueueSum) -> Set<UUID>? {
+        switch self {
+        case .working: sum.working
+        case .finished: sum.finished
+        case .failed: sum.failed
+        default: nil
         }
     }
 }

@@ -4,16 +4,20 @@ import UniformTypeIdentifiers
 
 /// The built-in presets, as cards named after what they are for. The one with the mark is what new files get.
 struct BuiltInPresetsPage: View {
-    @State private var family = OutputFormat.Family.video
-    private let controller = QueueController.shared
+    @State private var group: PresetGroup
+
+    init(group: PresetGroup = .video) { _group = State(initialValue: group) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Pick by what the file is for. New files get the one with the mark.").foregroundStyle(Theme.secondaryText)
+                Group {
+                    if group == .frames { Text("Pick by what the file is for. These make a folder of pictures out of a video.") } else { Text("Pick by what the file is for. New files get the one with the mark.") }
+                }
+                .foregroundStyle(Theme.secondaryText)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
                     ForEach(presets) { preset in PresetCard(preset: preset, kind: kind) }
-                    if family == .video { UnderASizeCard() }
+                    if group == .video { UnderASizeCard() }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -22,14 +26,14 @@ struct BuiltInPresetsPage: View {
         .toolbar {
             ToolbarGap()
             ToolbarItem(placement: .primaryAction) {
-                ToolbarTabs("Kind", selection: $family, tabs: OutputFormat.Family.allCases) { $0.title }
+                ToolbarTabs("Kind", selection: $group, tabs: PresetGroup.allCases) { $0.title }
             }
         }
     }
 
-    private var presets: [Preset] { Preset.builtIn.filter { $0.settings.format.family == family && !$0.isUnderASize } }
-    /// Moving pictures are made from videos.
-    private var kind: MediaKind { switch family { case .video, .animation: .video; case .audio: .audio; case .image: .image } }
+    private var presets: [Preset] { Preset.builtIn.filter { PresetGroup($0) == group && !$0.isUnderASize } }
+    /// Moving pictures are made from videos, and frames are taken out of them.
+    private var kind: MediaKind { switch group { case .video, .animation, .frames: .video; case .audio: .audio; case .image: .image } }
 }
 
 extension Preset {
@@ -61,6 +65,9 @@ extension Preset {
         case "jpeg-xl": "Smaller than a JPEG at the same look. For Apple devices from 2023 on."
         case "jpeg-xl-lossless": "A JPEG gets about a fifth smaller, and the very same file can be had back."
         case "tiff": "Keeps every pixel. For print and editing."
+        case "every-frame": "Not one is left out. For editing, effects and measuring."
+        case "picture-every-second": "To look through a film, or to find one moment."
+        case "picture-of-each-scene": "One picture each time the film cuts to something else."
         case "web-image": "At most 1920 pixels, without place and camera."
         default: nil
         }
@@ -103,7 +110,7 @@ private struct PresetHeading: View {
             PresetSymbol(name: preset.systemImage)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: preset.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
-                Text(verbatim: Words.summary(preset.settings)).font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText)
+                Text(verbatim: preset.summary).font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText)
                 if isDefault { DefaultMark(kind: kind).padding(.top, 3) }
             }
             Spacer(minLength: 0)
@@ -249,7 +256,7 @@ struct OwnPresetsPage: View {
             }
             Spacer(minLength: 8)
             Menu {
-                ForEach(MediaKind.allCases.filter { OutputFormat.Family.possible(for: $0).contains(preset.settings.format.family) }, id: \.self) { kind in
+                ForEach(MediaKind.allCases.filter { PresetGroup.possible(for: $0).contains(PresetGroup(preset)) }, id: \.self) { kind in
                     Button(kind == .video ? "Use for New Videos" : kind == .audio ? "Use for New Sound" : "Use for New Pictures") { QueueController.shared.setPreset(preset, for: kind) }
                 }
                 Divider()

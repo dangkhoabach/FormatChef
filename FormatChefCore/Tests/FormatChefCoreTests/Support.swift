@@ -10,12 +10,15 @@ final class Folder: @unchecked Sendable {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("FormatChefTests-\(UUID().uuidString)")
 
     init() throws { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
-    deinit { try? FileManager.default.removeItem(at: url) }
+    deinit { for url in [url, url.appendingPathExtension("lists")] { try? FileManager.default.removeItem(at: url) } }
 
     func file(_ name: String) -> URL { url.appendingPathComponent(name) }
 
     /// Hidden files count: the unfinished ones are hidden.
     var names: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []).filter { $0 != "temporary.json" }.sorted() }
+
+    /// Outside the folder, whose files the tests count.
+    var lists: SequenceLists { SequenceLists(folder: url.appendingPathExtension("lists")) }
 
     var temporaryFiles: TemporaryFiles { TemporaryFiles(list: file("temporary.json")) }
 }

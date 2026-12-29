@@ -72,4 +72,12 @@ extension SequenceOptions {
         let width = min(Double(first.width), Double(first.height) * ratio)
         return PixelSize(max(1, Int(width.rounded())), max(1, Int((width / ratio).rounded())))
     }
+
+    /// How many pictures don't have the shape of the frame, and whether those stand upright in one that lies.
+    public var ofAnotherShape: (count: Int, areUpright: Bool) {
+        let frame = Int((Double(frameSize.width) / Double(frameSize.height) * 100).rounded())
+        // A hundredth more or less is a line of pixels.
+        let others = pictures.shapes.filter { abs($0.key - frame) > 1 }
+        return (others.values.reduce(0, +), frame >= 100 && others.keys.allSatisfy { $0 < 100 })
+    }
 }

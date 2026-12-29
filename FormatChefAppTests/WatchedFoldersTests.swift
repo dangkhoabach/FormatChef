@@ -141,9 +141,11 @@ struct WatchedFoldersTests {
         next.store.start()
         try await until("the list") { next.queue.jobs.first?.state == .ready }
         #expect(next.queue.jobs[0].presetID == "flac" && next.queue.jobs[0].options.cut?.end == 0.75 && !next.queue.isWorking)
+        // Quitting writes it down in any case, also when that went wrong before.
+        try FileManager.default.removeItem(at: folder.file("queue.json"))
         next.start()
         try await until("the end") { !next.queue.isWorking }
-        next.store.save()
+        next.store.stop()
         let written = try String(contentsOf: folder.file("queue.json"), encoding: .utf8)
         #expect(next.queue.unfinished.isEmpty && written.contains(#""jobs":[]"#))
     }

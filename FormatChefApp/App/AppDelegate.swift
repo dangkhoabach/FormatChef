@@ -44,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WindowPresenter.show(.all)
     }
 
+    /// Something may have been deleted in Finder to make room.
+    func applicationDidBecomeActive(_ notification: Notification) { QueueController.shared.measureRoom() }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

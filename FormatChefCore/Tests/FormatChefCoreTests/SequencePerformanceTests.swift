@@ -62,7 +62,7 @@ struct SequencePerformanceTests {
 
     private func film(_ folder: Folder, _ files: [URL], count: Int, _ size: PixelSize, _ video: VideoSettings, onProgress: @escaping @Sendable (ConversionProgress) -> Void = { _ in }) -> Converter {
         let span = PictureSequence.Span(first: "", last: "", size: size)
-        let pictures = PictureSequence(id: UUID(), source: files[0], name: "Film", count: count, bytes: 0, rawBytes: 0, byName: span, undated: count, shapes: [:], missing: .init(), unreadable: .init(), rawCount: 0, otherFiles: 0)
+        let pictures = PictureSequence(id: UUID(), source: files[0], cover: files[0], name: "Film", count: count, bytes: 0, rawBytes: 0, byName: span, undated: count, shapes: [:], missing: .init(), unreadable: .init(), rawCount: 0, otherFiles: 0)
         var options = FileOptions()
         options.sequence = SequenceOptions(pictures: pictures)
         let settings = ConversionSettings(format: video.codec == .proRes ? .mov : .mp4, video: video)

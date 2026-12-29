@@ -60,6 +60,12 @@ extension Preset {
         Preset(id: "tiff", name: "TIFF", settings: ConversionSettings(format: .tiff)),
         Preset(id: "web-image", name: "Image for the web", settings: ConversionSettings(
             format: .webp, image: ImageSettings(resize: .longSide(1920), quality: 80, keepsMetadata: false))),
+        // Pictures out of a film
+        Preset(id: "every-frame", name: "Every frame", settings: ConversionSettings(format: .png, frames: FrameSettings(mode: .every))),
+        Preset(id: "picture-every-second", name: "A picture every second", settings: ConversionSettings(
+            format: .jpeg, image: ImageSettings(quality: 90), frames: FrameSettings(mode: .perSecond(1)))),
+        Preset(id: "picture-of-each-scene", name: "A picture of each scene", settings: ConversionSettings(
+            format: .jpeg, image: ImageSettings(quality: 90), frames: FrameSettings(mode: .scenes(0.3)))),
     ]
 
     public static func builtIn(_ id: String) -> Preset? { builtIn.first { $0.id == id } }

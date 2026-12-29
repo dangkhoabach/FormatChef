@@ -42,6 +42,10 @@ public struct SequenceLists: Sendable {
         (try? Data(contentsOf: file(id))).flatMap { try? JSONDecoder().decode(SequenceList.self, from: $0) }
     }
 
+    func has(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: file(id).path) }
+
+    func remove(_ id: UUID) { try? FileManager.default.removeItem(at: file(id)) }
+
     /// Takes away the lists nobody needs any more, and nothing but lists.
     public func keepOnly(_ ids: Set<UUID>) {
         for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {

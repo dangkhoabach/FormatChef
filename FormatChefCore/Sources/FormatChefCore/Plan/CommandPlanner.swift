@@ -293,8 +293,9 @@ private struct Command {
         if video.isHDR { filters += toSDRFilters() }
         let whole = options.crop?.size(in: video.size) ?? video.size, size = ImageConverter.outputSize(of: whole, resize: settings.image.resize)
         if options.crop != nil || size != video.size || !video.hasSquarePixels { filters += ["scale=\(size.width):\(size.height):flags=lanczos", "setsar=1"] }
-        filters += extra.videoFilters
-        filters += ColorRules.picture(format, of: video, size: size, isDeep: frames.keepsDepth == true && video.bitDepth > 8, isTouched: !extra.videoFilters.isEmpty)
+        filters += turn + extra.videoFilters
+        let turned = settings.video.rotation % 180 == 0 ? size : PixelSize(size.height, size.width)
+        filters += ColorRules.picture(format, of: video, size: turned, isDeep: frames.keepsDepth == true && video.bitDepth > 8, isTouched: !extra.videoFilters.isEmpty)
 
         let encoder = switch format {
         case .jpeg: ["-c:v", "mjpeg", "-q:v", String(EncoderTable.jpeg(settings.image.quality))]
@@ -307,7 +308,7 @@ private struct Command {
         let graphics = needsGraphics ? ["-init_hw_device", "videotoolbox=gpu", "-filter_hw_device", "gpu"] : []
         return CommandPlan(
             arguments: ["-nostdin", "-hide_banner", "-y"] + graphics + inputs + output + extra.options + ["-nostats", "-progress", "pipe:1", "-f", "image2"],
-            encodesVideo: true, copiesVideo: false, duration: seconds, outputSize: size
+            encodesVideo: true, copiesVideo: false, duration: seconds, outputSize: turned
         )
     }
 

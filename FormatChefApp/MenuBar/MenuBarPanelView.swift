@@ -42,9 +42,8 @@ private struct MenuBarPanelContent: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(verbatim: "FormatChef").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text)
                 Spacer()
-                if queue.isWorking {
-                    let batch = queue.batchCounts
-                    Text("\(batch.finished) of \(batch.all) done").badge(in: Theme.accentText).monospacedDigit()
+                if queue.sum.isWorking {
+                    Text("\(queue.sum.batchFinished) of \(queue.sum.batch) done").badge(in: Theme.accentText).monospacedDigit()
                 }
             }
             .padding(.horizontal, 18)
@@ -65,7 +64,7 @@ private struct MenuBarPanelContent: View {
                         Text("and \(listed.count - Self.rows) more").font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
                     }
                 }
-                let failed = queue.jobs.count(where: SidebarSection.failed.shows)
+                let failed = queue.sum.failed.count
                 if failed > 0 {
                     HStack(spacing: 8) {
                         Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.danger).accessibilityHidden(true)
@@ -100,7 +99,10 @@ private struct MenuBarPanelContent: View {
     }
 
     /// What runs, then what waits.
-    private var listed: [ConversionJob] { queue.jobs.filter(\.isActive) + queue.jobs.filter { $0.state == .waiting } }
+    private var listed: [ConversionJob] {
+        let sum = queue.sum, working = queue.jobs.filter { sum.working.contains($0.id) }
+        return working.filter { sum.active.contains($0.id) } + working.filter { !sum.active.contains($0.id) }
+    }
 
     private func row(_ job: ConversionJob) -> some View {
         HStack(spacing: 9) {

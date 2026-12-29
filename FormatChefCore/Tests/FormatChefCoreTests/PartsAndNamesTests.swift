@@ -237,7 +237,7 @@ struct PartsTests {
     }
 
     @Test func theMiddleIsLeftOut() async throws {
-        let queue = ConversionQueue(tools: tools, temporaryFiles: folder.temporaryFiles)
+        let queue = ConversionQueue(tools: tools, temporaryFiles: folder.temporaryFiles, lists: folder.lists)
         let job = queue.add([try await film()], preset: Preset.builtIn("container-only"))[0]
         try await until { job.state == .ready }
         queue.assemble(job.id, from: [TimeRangeCut(start: 0.5, end: 1.5), TimeRangeCut(start: 4.5, end: 6)])
@@ -255,7 +255,7 @@ struct PartsTests {
 
     @Test(arguments: [TimeRangeCut.Mode.fast, .exact])
     func oneFileForEachPart(mode: TimeRangeCut.Mode) async throws {
-        let queue = ConversionQueue(tools: tools, temporaryFiles: folder.temporaryFiles)
+        let queue = ConversionQueue(tools: tools, temporaryFiles: folder.temporaryFiles, lists: folder.lists)
         queue.nameTemplate = NameTemplate("{name} {number}")
         let job = queue.add([try await film()])[0]
         try await until { job.state == .ready }

@@ -8,6 +8,8 @@ public enum ConversionFailure: Error, Hashable, Sendable {
     case unreadable
     /// One of the pictures of a sequence is damaged or missing; its name.
     case picture(name: String)
+    /// A film needs at least two; how many there are.
+    case tooFewPictures(Int)
     /// The film has more or fewer frames than it should.
     case frames(written: Int, expected: Int)
     /// None of the film's frames is among those asked for.

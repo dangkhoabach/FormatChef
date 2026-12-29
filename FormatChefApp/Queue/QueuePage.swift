@@ -12,21 +12,27 @@ struct QueuePage: View {
     private var queue: ConversionQueue { controller.queue }
 
     var body: some View {
-        Group {
-            if queue.jobs.isEmpty {
-                EmptyQueue(isTargeted: isTargeted)
-            } else {
-                HStack(spacing: 0) {
-                    list
-                    Rectangle().fill(Theme.line).frame(width: 1)
-                    Inspector().frame(width: 272)
-                }
+        let isEmpty = queue.jobs.isEmpty
+        ZStack {
+            // There from the start, only unseen: building it when the first file comes would stop the window for a moment.
+            HStack(spacing: 0) {
+                list
+                Rectangle().fill(Theme.line).frame(width: 1)
+                Inspector().frame(width: 272)
             }
+            .opacity(isEmpty ? 0 : 1)
+            .disabled(isEmpty)
+            .accessibilityHidden(isEmpty)
+            if isEmpty { EmptyQueue(isTargeted: isTargeted) }
         }
         .dropDestination(for: URL.self) { urls, _ in
             controller.add(urls.filter(\.isFileURL))
             return true
         } isTargeted: { isTargeted = $0 && controller.dragged == nil }
+        .sheet(item: $controller.confirming, onDismiss: controller.askNext) { LargeOutputConfirm(job: $0).inAppLanguage() }
+        .alert("A video needs at least two pictures", isPresented: $controller.lacksPictures) { Button("OK") {} } message: {
+            Text("There is only one in what you chose. A RAW file beside a picture of the same name counts as one with it.")
+        }
         .overlay {
             if isTargeted, !queue.jobs.isEmpty {
                 RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.accentText, lineWidth: 3).padding(4).allowsHitTesting(false)
@@ -37,7 +43,10 @@ struct QueuePage: View {
 
     // MARK: - List
 
-    private var shown: [ConversionJob] { queue.jobs.filter(section.shows) }
+    private var shown: [ConversionJob] {
+        guard let files = section.files(queue.sum) else { return queue.jobs }
+        return queue.jobs.filter { files.contains($0.id) }
+    }
 
     private var list: some View {
         let shown = shown, ids = shown.map(\.id)
@@ -88,7 +97,7 @@ struct QueuePage: View {
             }
             .onDrag { dragItem(job) }
             .onDrop(of: [.listedJob], delegate: MoveDelegate(target: job, controller: controller))
-            .contextMenu { menu(job) }
+            .contextMenu { JobMenu(job: job) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: job.name))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -107,8 +116,43 @@ struct QueuePage: View {
         return item
     }
 
+    // MARK: - Title bar
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarGap()
+        ToolbarItemGroup(placement: .primaryAction) {
+            Menu {
+                PresetMenuItems(groups: PresetGroup.allCases) { controller.applyToAll($0) }
+            } label: {
+                Image(systemName: "list.bullet.clipboard")
+            }
+            .menuIndicator(.hidden)
+            .help("Choose a preset for all")
+            .accessibilityLabel("Choose a preset for all")
+            .disabled(queue.jobs.isEmpty)
+            Button { controller.removeFinished() } label: { Image(systemName: "trash") }
+                .help("Take finished files off the list")
+                .accessibilityLabel("Take finished files off the list")
+                .disabled(queue.sum.finished.isEmpty)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button { controller.chooseFiles() } label: {
+                Label("Add files", systemImage: "plus").labelStyle(.titleAndIcon).padding(.horizontal, 6)
+            }
+            .help("Add files or folders")
+        }
+    }
+}
+
+/// What can be done with a file of the list, or with all chosen ones when it is one of them.
+private struct JobMenu: View {
+    let job: ConversionJob
+    private let controller = QueueController.shared
+    private var queue: ConversionQueue { controller.queue }
+
     @ViewBuilder
-    private func menu(_ job: ConversionJob) -> some View {
+    var body: some View {
         // The menu of a file outside the selection is about that file alone.
         let ids = controller.selection.contains(job.id) ? controller.selection : [job.id]
         let jobs = queue.jobs.filter { ids.contains($0.id) }
@@ -117,7 +161,10 @@ struct QueuePage: View {
         let again = jobs.filter { switch $0.state { case .done, .failed, .cancelled: true; default: false } }
         if !again.isEmpty { Button("Convert Again") { controller.retry(Set(again.map(\.id))) } }
         Divider()
-        if case .done(let result) = job.state {
+        if case .done(let result) = job.state, result.pictureCount != nil {
+            Button("Open the Folder") { NSWorkspace.shared.open(result.file) }
+            Button("Show the Folder in Finder") { NSWorkspace.shared.activateFileViewerSelecting([result.file]) }
+        } else if case .done(let result) = job.state {
             Button("Open the New File") { NSWorkspace.shared.open(result.file) }
             Button("Show the New File in Finder") { NSWorkspace.shared.activateFileViewerSelecting([result.file]) }
         }
@@ -127,6 +174,12 @@ struct QueuePage: View {
         if queue.canJoin(ids) {
             Divider()
             Button("Join into One File") { controller.join(ids) }
+        } else if queue.canMakeFilm(of: ids) {
+            Divider()
+            Button("Make One Video") { controller.makeFilm(of: ids) }
+        } else if job.isSequence, job.isEditable {
+            Divider()
+            Button("Take Apart") { controller.separatePictures(job.id) }
         } else if job.isJoined, job.isEditable {
             Divider()
             Button("Take Apart") { controller.separate(job.id) }
@@ -136,35 +189,6 @@ struct QueuePage: View {
         Button("Move to the Bottom") { queue.move(ids, before: nil) }
         Divider()
         Button("Take Off the List") { controller.remove(ids) }
-    }
-
-    // MARK: - Title bar
-
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarGap()
-        if !queue.jobs.isEmpty {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Menu {
-                    PresetMenuItems(families: OutputFormat.Family.allCases) { controller.applyToAll($0) }
-                } label: {
-                    Image(systemName: "list.bullet.clipboard")
-                }
-                .menuIndicator(.hidden)
-                .help("Choose a preset for all")
-                .accessibilityLabel("Choose a preset for all")
-                Button { controller.removeFinished() } label: { Image(systemName: "trash") }
-                    .help("Take finished files off the list")
-                    .accessibilityLabel("Take finished files off the list")
-                    .disabled(!queue.jobs.contains { if case .done = $0.state { true } else { false } })
-            }
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Button { controller.chooseFiles() } label: {
-                Label("Add files", systemImage: "plus").labelStyle(.titleAndIcon).padding(.horizontal, 6)
-            }
-            .help("Add files or folders")
-        }
     }
 }
 
@@ -193,15 +217,17 @@ private struct MoveDelegate: DropDelegate {
 
 /// Presets to pick from in a menu, by what they make.
 struct PresetMenuItems: View {
-    let families: [OutputFormat.Family]
+    let groups: [PresetGroup]
     var chosen: String?
+    /// Leaves out those the file can't take; all of them otherwise.
+    var isOffered: (Preset) -> Bool = { _ in true }
     let pick: (Preset) -> Void
 
     var body: some View {
-        let all = Preset.builtIn + PresetStore.shared.own
-        ForEach(families, id: \.self) { family in
-            Section(family.title) {
-                ForEach(all.filter { $0.settings.format.family == family }) { preset in
+        let all = (Preset.builtIn + PresetStore.shared.own).filter(isOffered)
+        ForEach(groups, id: \.self) { group in
+            Section(group.title) {
+                ForEach(all.filter { PresetGroup($0) == group }) { preset in
                     Toggle(isOn: Binding(get: { chosen == preset.id }, set: { _ in pick(preset) })) {
                         Label { Text(verbatim: preset.title) } icon: { Image(systemName: preset.systemImage) }
                     }
@@ -211,19 +237,34 @@ struct PresetMenuItems: View {
     }
 }
 
-extension OutputFormat.Family {
+/// Presets by what they make, as the menus and the page of them sort them.
+enum PresetGroup: CaseIterable {
+    case video, audio, animation, image
+    /// Pictures out of a film.
+    case frames
+
+    init(_ preset: Preset) {
+        self = switch preset.settings.format.family {
+        case .video: .video
+        case .audio: .audio
+        case .animation: .animation
+        case .image: preset.settings.takesFrames ? .frames : .image
+        }
+    }
+
     var title: LocalizedStringKey {
         switch self {
         case .video: "Video"
         case .audio: "Sound"
         case .animation: "Moving pictures"
         case .image: "Pictures"
+        case .frames: "Frames"
         }
     }
 
     /// What a file of the kind can be made into.
     static func possible(for kind: MediaKind) -> [Self] {
-        switch kind { case .video: [.video, .audio, .animation]; case .audio: [.audio]; case .image: [.image] }
+        switch kind { case .video: [.video, .audio, .animation, .frames]; case .audio: [.audio]; case .image: [.image] }
     }
 }
 
@@ -237,42 +278,42 @@ struct QueueSummary: View {
     private var queue: ConversionQueue { controller.queue }
 
     var body: some View {
-        let totals = queue.totals, ready = queue.startable.count
+        let sum = queue.sum
         VStack(alignment: .leading, spacing: 12) {
             if isCompact {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        headline(ready: ready)
-                        difference(totals, isLine: true)
+                        headline(sum)
+                        difference(sum, isLine: true)
                     }
                     Spacer(minLength: 0)
-                    buttons(ready: ready, isNarrow: true)
+                    buttons(sum, isNarrow: true)
                 }
             } else {
                 // Beside each other where there is room, the figures above each other where there isn't.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            headline(ready: ready)
-                            count
+                            headline(sum)
+                            count(sum)
                         }
                         Spacer(minLength: 12)
-                        difference(totals, isLine: false)
-                        buttons(ready: ready, isNarrow: false)
+                        difference(sum, isLine: false)
+                        buttons(sum, isNarrow: false)
                     }
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            headline(ready: ready)
-                            count
-                            difference(totals, isLine: true)
+                            headline(sum)
+                            count(sum)
+                            difference(sum, isLine: true)
                         }
                         Spacer(minLength: 0)
-                        buttons(ready: ready, isNarrow: true)
+                        buttons(sum, isNarrow: true)
                     }
                 }
             }
-            if totals.count > 0 {
-                SizeBars(before: totals.before, after: totals.after, written: written(totals), isFinal: allDone, height: isCompact ? 9 : 11)
+            if sum.measured > 0 {
+                SizeBars(before: sum.before, after: sum.after, written: sum.written, isFinal: sum.allDone, height: isCompact ? 9 : 11)
             }
         }
         .padding(isCompact ? 14 : 16)
@@ -280,9 +321,9 @@ struct QueueSummary: View {
     }
 
     @ViewBuilder
-    private func buttons(ready: Int, isNarrow: Bool) -> some View {
+    private func buttons(_ sum: QueueSum, isNarrow: Bool) -> some View {
         Group {
-            if queue.isWorking {
+            if sum.isWorking {
                 if !isCompact {
                     Button { queue.cancelAll() } label: {
                         if isNarrow { Image(systemName: "stop.fill") } else { Text("Stop") }
@@ -292,29 +333,31 @@ struct QueueSummary: View {
                     .accessibilityLabel("Stop")
                 }
                 MainButton(queue.isPaused ? "Go on" : "Pause", systemImage: queue.isPaused ? "play.fill" : "pause.fill") { controller.togglePause() }
-            } else if ready > 0 {
-                MainButton(ready == 1 || isNarrow ? "Convert" : "Convert \(ready) files", systemImage: "play.fill") { controller.start() }
+            } else if sum.ready > 0 {
+                MainButton(sum.ready == 1 || isNarrow ? "Convert" : "Convert \(sum.ready) files", systemImage: "play.fill") { controller.start() }
+            } else if sum.lacksRoom {
+                MainButton("Convert", systemImage: "play.fill") {}.disabled(true)
             }
         }
         .controlSize(.large)
         .fixedSize()
     }
 
-    private var allDone: Bool { !queue.isWorking && queue.startable.isEmpty }
-
     @ViewBuilder
-    private func headline(ready: Int) -> some View {
+    private func headline(_ sum: QueueSum) -> some View {
         let size: CGFloat = isCompact ? 24 : 28
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Group {
                 if queue.isPaused {
                     Text("Paused")
-                } else if queue.isWorking {
-                    if let seconds = queue.overall.secondsLeft { Text(verbatim: Words.duration(seconds)) } else { Text("Working") }
-                } else if ready > 0 {
-                    Text("Ready")
-                } else if queue.jobs.contains(where: { $0.state == .reading }) {
+                } else if sum.isWorking {
+                    if let seconds = sum.secondsLeft { Text(verbatim: Words.duration(seconds)) } else { Text("Working") }
+                } else if sum.ready > 0 {
+                    if isCompact { Text("Ready") } else { Text("\(sum.ready) files ready") }
+                } else if sum.isReading {
                     Text("Reading")
+                } else if sum.lacksRoom {
+                    Text("Not enough room")
                 } else {
                     Text("Nothing left to do")
                 }
@@ -322,7 +365,7 @@ struct QueueSummary: View {
             .font(.system(size: size, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(Theme.text)
-            if queue.isWorking, !queue.isPaused, queue.overall.secondsLeft != nil {
+            if sum.isWorking, !queue.isPaused, sum.secondsLeft != nil {
                 Text("left").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.secondaryText)
             }
         }
@@ -330,15 +373,16 @@ struct QueueSummary: View {
         .fixedSize()
     }
 
-    private var count: some View {
+    private func count(_ sum: QueueSum) -> some View {
         Group {
-            if queue.isWorking {
-                let batch = queue.batchCounts
-                if let speed = queue.jobs.first(where: { $0.state == .running && $0.progress.speed != nil })?.progress.speed, speed >= 0.1 {
-                    Text("\(batch.finished) of \(batch.all) files done · \(Words.number(speed))× playing speed")
+            if sum.isWorking {
+                if let speed = sum.speed, speed >= 0.1 {
+                    Text("\(sum.batchFinished) of \(sum.batch) files done · \(Words.number(speed))× playing speed")
                 } else {
-                    Text("\(batch.finished) of \(batch.all) files done")
+                    Text("\(sum.batchFinished) of \(sum.batch) files done")
                 }
+            } else if let sentence = Words.plan(sum), sum.ready == queue.jobs.count {
+                Text(verbatim: sentence).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("\(queue.jobs.count) files in the list")
             }
@@ -350,34 +394,23 @@ struct QueueSummary: View {
     }
 
     @ViewBuilder
-    private func difference(_ totals: (before: Int64, after: Int64, count: Int), isLine: Bool) -> some View {
-        let saved = totals.before - totals.after
+    private func difference(_ sum: QueueSum, isLine: Bool) -> some View {
+        let saved = sum.before - sum.after
         // Under a hundredth it is the same size.
-        if totals.count > 0, abs(saved) * 100 > totals.before {
-            let amount = (allDone ? "" : "≈ ") + Words.size(abs(saved))
+        if sum.measured > 0, abs(saved) * 100 > sum.before {
+            let amount = (sum.allDone ? "" : "≈ ") + Words.size(abs(saved))
             VStack(alignment: isLine ? .leading : .trailing, spacing: 1) {
                 Text(saved > 0 ? "\(amount) lighter" : "\(amount) heavier")
                     .font(.system(size: isLine ? 12.5 : 14, weight: isLine ? .regular : .semibold))
                     .foregroundStyle(isLine ? Theme.secondaryText : Theme.text)
-                if !isLine, totals.count < queue.jobs.count {
-                    Text("in \(totals.count) of \(queue.jobs.count) files").font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
+                if !isLine, sum.measured < queue.jobs.count {
+                    Text("in \(sum.measured) of \(queue.jobs.count) files").font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
                 }
             }
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()
         }
-    }
-
-    /// Of all the new files together, how much is on the disk.
-    private func written(_ totals: (before: Int64, after: Int64, count: Int)) -> Double {
-        guard totals.after > 0 else { return 0 }
-        let bytes = queue.jobs.reduce(0.0) { sum, job in
-            guard let expected = job.expectedBytes else { return sum }
-            if case .done = job.state { return sum + Double(expected) }
-            return sum + (job.isActive && job.progress.stage == .converting ? Double(expected) * job.progress.fraction : 0)
-        }
-        return bytes / Double(totals.after)
     }
 }
 
@@ -399,7 +432,16 @@ struct EmptyQueue: View {
                 Text("Drop videos, sound or pictures here").font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.text)
                 Text("Folders work too. The originals are never changed.").foregroundStyle(Theme.secondaryText)
             }
-            MainButton("Choose files…", systemImage: "plus") { controller.chooseFiles() }.controlSize(.extraLarge)
+            VStack(spacing: 13) {
+                MainButton("Choose files…", systemImage: "plus") { controller.chooseFiles() }.controlSize(.extraLarge)
+                Button { controller.choosePictures() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "film").accessibilityHidden(true)
+                        Text("New Video from Pictures…").fontWeight(.semibold)
+                    }
+                }
+                .linkButton()
+            }
             Spacer(minLength: 0)
             VStack(spacing: 10) {
                 Text("What they become, unless you choose otherwise").font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
@@ -427,7 +469,7 @@ struct EmptyQueue: View {
                 Image(systemName: kind.systemImage).foregroundStyle(Theme.accentText).accessibilityHidden(true)
                 Text(kind.title).foregroundStyle(Theme.text).fixedSize()
                 Menu {
-                    PresetMenuItems(families: OutputFormat.Family.possible(for: kind), chosen: preset.id) { controller.setPreset($0, for: kind) }
+                    PresetMenuItems(groups: PresetGroup.possible(for: kind), chosen: preset.id) { controller.setPreset($0, for: kind) }
                 } label: {
                     Text(verbatim: preset.title)
                 }

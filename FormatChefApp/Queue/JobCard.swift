@@ -44,6 +44,8 @@ struct JobCard: View {
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
                 .help(Text(verbatim: Words.summary(job, info)))
+        } else if let count = job.pictureCount {
+            Text(verbatim: Words.pictures(count)).font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.secondaryText)
         } else if job.state == .reading {
             SkeletonBlock(width: 210, height: 9).frame(height: 15).skeleton()
         }
@@ -52,6 +54,8 @@ struct JobCard: View {
     @ViewBuilder
     private var outcome: some View {
         switch job.state {
+        // It says how many pictures there are, and that they are being read.
+        case .reading where job.isSequence: EmptyView()
         case .reading:
             VStack(alignment: .leading, spacing: 5) {
                 SkeletonBlock(height: 9)
@@ -63,9 +67,23 @@ struct JobCard: View {
             message(Words.reason(failure), in: Theme.danger)
         case .ready where !job.fits:
             message(Words.misfit(job), in: Theme.warning)
+        case .ready where job.lacksRoom:
+            message(Words.lacksRoom(job), in: Theme.warning)
+        case .ready where job.needsConfirmation && job.origin != .user:
+            message(Words.tooMany(job), in: Theme.warning)
+        case .running where job.isSequence, .paused where job.isSequence:
+            // How large the film gets shows only once it is there.
+            GeometryReader { room in
+                Capsule().fill(Theme.track).overlay(alignment: .leading) {
+                    Theme.accent.frame(width: room.size.width * written)
+                }
+                .clipShape(Capsule())
+            }
+            .frame(height: 9)
+            .accessibilityHidden(true)
         default:
             if let before = job.originalBytes {
-                SizeBars(before: before, after: job.expectedBytes, written: written, isFinal: isDone)
+                SizeBars(before: before, after: job.expectedBytes, written: written, isFinal: isDone, keepsRoom: !job.isSequence)
                 if case .done(let result) = job.state {
                     if let seconds = result.breaksOffAt { message(Words.breaksOff(at: seconds), in: Theme.warning) }
                     if result.originalIsDamaged { message(Words.damagedPicture, in: Theme.warning) }
@@ -90,6 +108,10 @@ struct JobCard: View {
     private var buttons: some View {
         HStack(spacing: 0) {
             switch job.state {
+            case .done(let result) where result.pictureCount != nil:
+                button("Open the folder", "folder") { NSWorkspace.shared.open(result.file) }
+            case .ready where job.needsConfirmation && job.canStart && job.origin != .user:
+                Button("Look at it…") { controller.ask([job.id]) }.sideButton().controlSize(.small).padding(.trailing, 4)
             case .done(let result):
                 button("Show in Finder", "folder") { NSWorkspace.shared.activateFileViewerSelecting([result.file]) }
             case .failed, .cancelled:
@@ -141,6 +163,7 @@ struct JobStatus: View {
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()
+        case .reading where job.isSequence: chip("Reading", "clock")
         case .paused: chip("Paused", "pause")
         case .waiting: chip("Waiting", "clock")
         case .cancelled: chip("Stopped", "stop")

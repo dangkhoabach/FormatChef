@@ -10,11 +10,19 @@ final class QueueController {
 
     let queue: ConversionQueue
     /// The files chosen in the list.
-    var selection: Set<UUID> = []
+    var selection: Set<UUID> = [] { didSet { look() } }
+    /// What is known about them; looked up whenever something changes, not by every view for itself.
+    private(set) var chosen = Chosen()
+    @ObservationIgnored private var willLook = false
     /// Where a Shift-click reaches from.
     @ObservationIgnored private var anchor: UUID?
     /// A file being dragged out of the list or to another place in it.
     @ObservationIgnored var dragged: ConversionJob?
+    /// The film whose many pictures somebody has to agree to, in the window that asks.
+    var confirming: ConversionJob?
+    @ObservationIgnored private var toConfirm: [UUID] = []
+    /// One picture was chosen for a film.
+    var lacksPictures = false
 
     @ObservationIgnored private var activity: NSObjectProtocol?
     @ObservationIgnored private var intake: Task<Void, Never>?
@@ -23,18 +31,26 @@ final class QueueController {
 
     @ObservationIgnored let store: QueueStore
 
-    init(settings: SettingsStore = .shared, presets: PresetStore = .shared, tools: MediaTools = AppPaths.tools, temporaryFiles: URL = AppPaths.temporaryFiles, saved: URL = AppPaths.queue) {
+    init(settings: SettingsStore = .shared, presets: PresetStore = .shared, tools: MediaTools = AppPaths.tools, temporaryFiles: URL = AppPaths.temporaryFiles, saved: URL = AppPaths.queue, sequences: URL = AppPaths.sequences) {
         self.settings = settings
         self.presets = presets
         let list = TemporaryFiles(list: temporaryFiles)
         // Left by a crash: first what still writes, then what was written; the list holds only files this app made.
         tools.endOrphans()
         list.removeLeftovers()
-        queue = ConversionQueue(tools: tools, temporaryFiles: list)
+        queue = ConversionQueue(tools: tools, temporaryFiles: list, lists: SequenceLists(folder: sequences))
         store = QueueStore(file: saved, queue: queue)
         queue.presetName = { presets.preset($0)?.title }
+        queue.onChange = { [weak self] in
+            self?.lookSoon()
+            self?.store.saveSoon()
+        }
         queue.onFinished = { [weak self] in self?.finished() }
         queue.onStartedByItself = { [weak self] in self?.updateActivity() }
+        queue.onNeedsConfirmation = { [weak self] job in
+            // What nobody started just now waits in the list.
+            if job.origin == .user { self?.ask([job.id]) }
+        }
     }
 
     // MARK: - Files
@@ -46,8 +62,8 @@ final class QueueController {
         // One after the other, so that the list has the order they came in: reading a large folder takes a while.
         intake = Task { [before = intake] in
             await before?.value
-            let files = await Task.detached { FileIntake.files(from: dropped) }.value
-            let added = queue.add(files)
+            let files = await Task.detached { FileIntake.files(from: dropped).map(\.standardizedFileURL) }.value
+            let added = queue.add(files, areStandardized: true)
             if selection.isEmpty, let first = added.first { selection = [first.id] }
         }
     }
@@ -76,6 +92,7 @@ final class QueueController {
             switch job.state {
             case .done(let result): return result.file
             case .failed(let failure), .unusable(let failure): throw IntentFailure.file(name: job.name, reason: Words.reason(failure))
+            case .ready where job.needsConfirmation: throw IntentFailure.file(name: job.name, reason: Words.tooMany(job))
             case .ready: throw IntentFailure.file(name: job.name, reason: Words.misfit(job))
             default: throw IntentFailure.file(name: job.name, reason: Words.reason(.cancelled))
             }
@@ -102,7 +119,83 @@ final class QueueController {
         add(panel.urls)
     }
 
-    var selected: [ConversionJob] { queue.jobs.filter { selection.contains($0.id) } }
+    // MARK: - Films from pictures
+
+    func choosePictures() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        panel.allowedContentTypes = [.image]
+        panel.message = String(localized: "Choose a folder of pictures, or the pictures themselves.", bundle: AppLocale.bundle)
+        panel.prompt = String(localized: "Make Video", bundle: AppLocale.bundle)
+        guard panel.runModal() == .OK else { return }
+        makeFilm(from: panel.urls)
+    }
+
+    func makeFilm(from pictures: [URL]) {
+        useSettings()
+        follow(queue.makeFilm(from: pictures))
+    }
+
+    func makeFilm(of ids: Set<UUID>) {
+        useSettings()
+        follow(queue.makeFilm(of: ids))
+    }
+
+    private func follow(_ film: ConversionJob?) {
+        guard let film else { return }
+        selection = [film.id]
+        Task {
+            await queue.whenRead(film)
+            guard film.state == .unusable(.tooFewPictures(1)) else { return }
+            remove([film.id])
+            lacksPictures = true
+        }
+    }
+
+    // MARK: - What is chosen in the list
+
+    struct Chosen: Equatable {
+        /// Those the settings beside the list are about: of the kind of the first, that can be changed now.
+        var edited: [ConversionJob] = []
+        var haveDifferentSettings = false
+        var canChange = false
+        var canJoin = false
+        var canMakeFilm = false
+        /// The first that has something in its log.
+        var logged: ConversionJob?
+
+        static func == (one: Self, other: Self) -> Bool {
+            one.haveDifferentSettings == other.haveDifferentSettings && one.canChange == other.canChange && one.canJoin == other.canJoin && one.canMakeFilm == other.canMakeFilm
+                && one.logged === other.logged && one.edited.elementsEqual(other.edited, by: ===)
+        }
+    }
+
+    /// The settings beside the list follow a moment after the list itself: both at once would stop the window for longer than anybody should notice.
+    private func lookSoon() {
+        guard !willLook, !selection.isEmpty else { return }
+        willLook = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [self] in
+            willLook = false
+            look()
+        }
+    }
+
+    private func look() {
+        var chosen = Chosen()
+        if !selection.isEmpty {
+            let selected = queue.jobs.filter { selection.contains($0.id) }
+            if let first = selected.first(where: { $0.info != nil }), let kind = first.info?.kind {
+                chosen.edited = selected.filter { $0.info?.kind == kind && $0.isSequence == first.isSequence }
+                chosen.haveDifferentSettings = chosen.edited.contains { $0.settings != first.settings }
+            }
+            chosen.canChange = chosen.edited.contains(where: \.isEditable)
+            chosen.canJoin = queue.canJoin(selection)
+            chosen.canMakeFilm = queue.canMakeFilm(of: selection)
+            chosen.logged = selected.first { !$0.log.commands.isEmpty }
+        }
+        if chosen != self.chosen { self.chosen = chosen }
+    }
 
     /// A click in the list: one file, with Command one more or one less, with Shift everything up to it.
     func click(_ id: UUID, in shown: [UUID], adding: Bool = false, reaching: Bool = false) {
@@ -126,13 +219,6 @@ final class QueueController {
         selection = [shown[next]]
         anchor = shown[next]
         return shown[next]
-    }
-
-    /// The files the settings beside the list are about: the chosen ones of the kind of the first, that can be changed now.
-    var edited: [ConversionJob] {
-        let chosen = selected.filter { $0.info != nil }
-        guard let kind = chosen.first?.info?.kind else { return [] }
-        return chosen.filter { $0.info?.kind == kind }
     }
 
     /// Gives every file of the list that can take it the same preset.
@@ -160,6 +246,15 @@ final class QueueController {
         if !parts.isEmpty { selection = Set(parts.map(\.id)) }
     }
 
+    /// The pictures of a film again, each by itself.
+    func separatePictures(_ id: UUID) {
+        useSettings()
+        Task {
+            let pictures = await queue.separatePictures(id)
+            if !pictures.isEmpty { selection = Set(pictures.map(\.id)) }
+        }
+    }
+
     /// One file for each part of it.
     func divide(_ id: UUID, into parts: [TimeRangeCut]) {
         let divided = queue.divide(id, into: parts)
@@ -180,8 +275,49 @@ final class QueueController {
 
     func start(_ ids: Set<UUID>? = nil) {
         useSettings()
+        // Those start by themselves once somebody has agreed.
+        let toAsk = queue.startable.filter { $0.needsConfirmation && ids?.contains($0.id) != false }.map(\.id)
         if let ids { queue.start(ids) } else { queue.start() }
         updateActivity()
+        ask(toAsk)
+    }
+
+    // MARK: - Agreeing to very many pictures
+
+    /// One after the other.
+    func ask(_ ids: [UUID]) {
+        toConfirm += ids.filter { !toConfirm.contains($0) && $0 != confirming?.id }
+        guard confirming == nil else { return }
+        // From the menu bar panel there may be no list to ask over.
+        if !ids.isEmpty, !AppPaths.isTestHost, !AppNavigationState.shared.sidebarSelection.isQueue { WindowPresenter.show(.all) }
+        askNext()
+    }
+
+    func askNext() {
+        while confirming == nil, !toConfirm.isEmpty {
+            let id = toConfirm.removeFirst()
+            confirming = queue.jobs.first { $0.id == id && $0.needsConfirmation && $0.canStart }
+        }
+    }
+
+    func answer(_ job: ConversionJob, writes: Bool) {
+        confirming = nil
+        guard writes else { return }
+        queue.confirm(job.id)
+        useSettings()
+        queue.start([job.id])
+        updateActivity()
+    }
+
+    /// Pictures go somewhere else now, or something may have been deleted meanwhile.
+    func measureRoom() {
+        queue.folder = settings.folder
+        queue.measureRoom()
+    }
+
+    /// What the pictures taken out of a film will be called.
+    func names(of job: ConversionJob) -> (folder: String, first: String, last: String?)? {
+        queue.names(of: job, template: settings.settings.nameTemplate.map(NameTemplate.init) ?? .standard)
     }
 
     func retry(_ ids: Set<UUID>) {

@@ -37,17 +37,35 @@ public final class ConversionJob: Identifiable {
     public internal(set) var origin: Origin
     /// Where its new file goes, when not where the others go.
     public let folder: URL?
-    public internal(set) var info: MediaInfo?
-    public internal(set) var state: State = .reading
-    public internal(set) var progress = ConversionProgress()
+    public internal(set) var info: MediaInfo? { didSet { changed?() } }
+    public internal(set) var state: State = .reading {
+        didSet {
+            isUnderWay = switch state { case .running, .paused: true; default: false }
+            isWaiting = state == .waiting
+            changed?()
+        }
+    }
+    public internal(set) var progress = ConversionProgress() { didSet { changed?() } }
     public internal(set) var log = Converter.Log()
     /// Which preset the settings came from; nil once they were changed by hand.
     public internal(set) var presetID: String?
-    public internal(set) var settings: ConversionSettings
-    public internal(set) var options = FileOptions()
+    public internal(set) var settings: ConversionSettings { didSet { changed?() } }
+    public internal(set) var options = FileOptions() { didSet { changed?() } }
     /// About what the new file will weigh, before it is made; nil until it is known, or when there is no telling.
-    public internal(set) var estimate: Int64?
+    public internal(set) var estimate: Int64? { didSet { changed?() } }
+    /// Of pictures taken out of a film: how many there will be and how large, once it is known.
+    public internal(set) var frames: FrameEstimate? { didSet { changed?() } }
+    /// What the disk they go to had left when that was found out.
+    public internal(set) var freeBytes: Int64? { didSet { changed?() } }
+    /// Whether it is a film to be made from many pictures.
+    public let isSequence: Bool
+    /// What the pictures are called together and how many there are, while they are still being looked at.
+    public internal(set) var found: (name: String, count: Int)?
 
+    /// The folder or files a film is to be made from, until it is known what is in them.
+    @ObservationIgnored var chosen: [URL]?
+    /// Somebody has seen how many pictures will be written, and agreed.
+    @ObservationIgnored var isConfirmed = false
     @ObservationIgnored var wasEstimated = false
     @ObservationIgnored var wasChanged = false
     @ObservationIgnored var converter: Converter?
@@ -56,17 +74,26 @@ public final class ConversionJob: Identifiable {
     @ObservationIgnored var hasSettings = false
     /// Which of the files converted together it is.
     @ObservationIgnored var number = 1
+    /// `isActive`, and the state of waiting, by themselves: the queue asks them of every file each time one is done. Nothing that is drawn may use them.
+    @ObservationIgnored private(set) var isUnderWay = false
+    @ObservationIgnored private(set) var isWaiting = false
+    /// Tells the queue it is in to count again.
+    @ObservationIgnored var changed: (() -> Void)?
 
-    init(source: URL, preset: Preset, origin: Origin = .user, folder: URL? = nil) {
+    init(source: URL, preset: Preset, origin: Origin = .user, folder: URL? = nil, isSequence: Bool = false) {
         self.source = source
+        self.isSequence = isSequence
         self.origin = origin
         self.folder = folder
         presetID = preset.id
         settings = preset.settings
     }
 
-    /// "Beach.mov", or "Beach + 2" for three files made into one.
-    public var name: String { isJoined ? ConversionRequest.name(of: source, options: options) : source.lastPathComponent }
+    /// "Beach.mov", "Beach + 2" for three files made into one, or what the folder of the pictures is called.
+    public var name: String {
+        if isSequence { return options.sequence?.pictures.name ?? found?.name ?? source.lastPathComponent }
+        return isJoined ? ConversionRequest.name(of: source, options: options) : source.lastPathComponent
+    }
     public var isJoined: Bool { !options.joined.isEmpty }
 
     /// Settings may change while nothing is being written with them.
@@ -98,13 +125,31 @@ public final class ConversionJob: Identifiable {
     }
 
     /// Whether Convert would take it.
-    public var canStart: Bool { state == .ready && fits }
+    public var canStart: Bool { state == .ready && fits && !lacksRoom }
+
+    /// Whether the pictures taken out of it would be more than the disk has room for.
+    public var lacksRoom: Bool {
+        guard settings.takesFrames, let bytes = frames?.bytes, let freeBytes else { return false }
+        return bytes > freeBytes
+    }
+
+    /// Whether it would write so much that somebody has to agree first.
+    public var needsConfirmation: Bool { settings.takesFrames && frames?.isLarge == true && !isConfirmed }
+
+    /// How many pictures it is made from, or how many will be taken out of it as far as that is known.
+    public var pictureCount: Int? {
+        if isSequence { return info?.pictureCount ?? found?.count }
+        guard settings.takesFrames, let info else { return nil }
+        return frames?.files ?? FramesPlanner.count(info, settings: settings, options: options)
+    }
 
     /// Whether the file can become what the settings ask for.
-    public var fits: Bool {
+    public var fits: Bool { takes(settings) }
+
+    public func takes(_ settings: ConversionSettings) -> Bool {
         // Files that differ can't go into one as they are, and neither can parts that start anywhere.
         if isJoined || options.parts != nil, settings.format.family == .video, settings.video.codec == .copy { return false }
-        if isJoined, settings.takesFrames { return false }
+        if isJoined || isSequence, settings.takesFrames { return false }
         return info.map(settings.accepts) ?? false
     }
 
@@ -142,7 +187,14 @@ public final class ConversionJob: Identifiable {
 @MainActor
 @Observable
 public final class ConversionQueue {
-    public private(set) var jobs: [ConversionJob] = []
+    public private(set) var jobs: [ConversionJob] = [] {
+        didSet {
+            for job in jobs where job.changed == nil { job.changed = { [weak self] in self?.countSoon() } }
+            countSoon()
+        }
+    }
+    /// All of it counted, for whatever shows figures about the whole list.
+    public private(set) var sum = QueueSum()
     /// Nothing new starts and what runs is stopped where it is.
     public private(set) var isPaused = false
     /// The preset new files of each kind get.
@@ -157,35 +209,63 @@ public final class ConversionQueue {
     @ObservationIgnored public var onFinished: (() -> Void)?
     /// Called when a file has started without anybody asking just now.
     @ObservationIgnored public var onStartedByItself: (() -> Void)?
+    /// Called after something in the list has changed: at once in a short list, a few times a second in a very long one.
+    @ObservationIgnored public var onChange: (() -> Void)?
+    /// Called when a file turned out to write more pictures than anybody should without having been asked. It is ready again and waits.
+    @ObservationIgnored public var onNeedsConfirmation: ((ConversionJob) -> Void)?
 
     @ObservationIgnored private let tools: MediaTools
     @ObservationIgnored private let temporaryFiles: TemporaryFiles
+    /// Which pictures its films are made from.
+    @ObservationIgnored private let lists: SequenceLists
     @ObservationIgnored private let lightLimit: Int
     @ObservationIgnored private var isShuttingDown = false
+    @ObservationIgnored private var willCount = false
     @ObservationIgnored private var estimating: (job: UUID, task: Task<Void, Never>)?
     /// What was asked for since nothing was running: what the overall progress counts.
     private var batch: Set<UUID> = []
 
-    public init(tools: MediaTools, temporaryFiles: TemporaryFiles, lightLimit: Int = max(2, ProcessInfo.processInfo.activeProcessorCount / 2)) {
+    public init(tools: MediaTools, temporaryFiles: TemporaryFiles, lists: SequenceLists, lightLimit: Int = max(2, ProcessInfo.processInfo.activeProcessorCount / 2)) {
         self.tools = tools
         self.temporaryFiles = temporaryFiles
+        self.lists = lists
         self.lightLimit = lightLimit
+    }
+
+    /// Counting ten thousand files takes a while, and when they are read or started all of them change one after the other.
+    private func countSoon() {
+        guard jobs.count > 100 else { return count() }
+        guard !willCount else { return }
+        willCount = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(min(500, jobs.count / 40)))
+            willCount = false
+            count()
+        }
+    }
+
+    private func count() {
+        let sum = QueueSum(jobs, batch: batch)
+        if sum != self.sum { self.sum = sum }
+        onChange?()
     }
 
     // MARK: - The list
 
-    public var isWorking: Bool { jobs.contains { $0.isActive || $0.state == .waiting } }
+    public var isWorking: Bool { jobs.contains { $0.isUnderWay || $0.isWaiting } }
     public var startable: [ConversionJob] { jobs.filter(\.canStart) }
 
     /// Adds files; one already waiting in the list is not added twice. Without a preset each gets the one of its kind.
+    /// `areStandardized`: their addresses are `standardizedFileURL`s already. For ten thousand files that is worth doing off the main thread.
     @discardableResult
-    public func add(_ files: [URL], preset: Preset? = nil, folder: URL? = nil, origin: ConversionJob.Origin = .user) -> [ConversionJob] {
+    public func add(_ files: [URL], preset: Preset? = nil, folder: URL? = nil, origin: ConversionJob.Origin = .user, areStandardized: Bool = false) -> [ConversionJob] {
+        let files = areStandardized ? files : files.map(\.standardizedFileURL)
         let listed = Set(jobs.filter { job in
-            switch job.state { case .done, .failed, .cancelled: false; default: !job.isJoined && job.options.partNumber == nil }
-        }.map(\.source.standardizedFileURL))
-        if origin == .quickAction { startListed(Set(files.map(\.standardizedFileURL))) }
+            switch job.state { case .done, .failed, .cancelled: false; default: !job.isJoined && !job.isSequence && job.options.partNumber == nil }
+        }.map(\.source))
+        if origin == .quickAction { startListed(Set(files)) }
         var seen = origin == .shortcut ? [] : listed
-        let added = files.map(\.standardizedFileURL).filter { seen.insert($0).inserted }.map { file in
+        let added = files.filter { seen.insert($0).inserted }.map { file in
             let job = ConversionJob(source: file, preset: preset ?? presets[.video] ?? .initial(for: .video), origin: origin, folder: folder)
             job.hasSettings = preset != nil
             return job
@@ -195,9 +275,108 @@ public final class ConversionQueue {
         return added
     }
 
+    // MARK: - Many pictures as one film
+
+    /// Whether a film can be made from those files: at least two, and all of them pictures.
+    public func canMakeFilm(of ids: Set<UUID>) -> Bool {
+        guard ids.count > 1 else { return false }
+        let chosen = jobs.filter { ids.contains($0.id) }
+        return chosen.count > 1 && chosen.allSatisfy { $0.info?.kind == .image && $0.isEditable }
+    }
+
+    /// The same from files already in the list, whose place it takes.
+    @discardableResult
+    public func makeFilm(of ids: Set<UUID>) -> ConversionJob? {
+        guard canMakeFilm(of: ids) else { return nil }
+        return makeFilm(from: jobs.filter { ids.contains($0.id) }.map(\.source), inPlaceOf: ids)
+    }
+
+    /// One film from all pictures in those folders, or from those files. It is in the list at once, and says how many there are as soon as they are counted.
+    @discardableResult
+    public func makeFilm(from chosen: [URL], inPlaceOf ids: Set<UUID> = []) -> ConversionJob? {
+        guard let first = chosen.first else { return nil }
+        let job = ConversionJob(source: first.standardizedFileURL, preset: presets[.video] ?? .initial(for: .video), isSequence: true)
+        job.chosen = chosen
+        jobs.insert(job, at: jobs.firstIndex { ids.contains($0.id) } ?? jobs.count)
+        lookThrough(job, chosen, inPlaceOf: ids)
+        return job
+    }
+
+    /// Until it is known which pictures a film is made from, or that there are none.
+    public func whenRead(_ job: ConversionJob) async { await job.task?.value }
+
+    private func lookThrough(_ job: ConversionJob, _ chosen: [URL], inPlaceOf ids: Set<UUID>) {
+        let lists = lists
+        job.task = Task {
+            defer { job.task = nil }
+            let listing = await Task.detached(priority: .userInitiated) { SequenceScanner.list(chosen) }.value
+            guard !Task.isCancelled else { return }
+            job.source = listing.source
+            job.found = (listing.name, listing.count)
+            guard listing.count > 1 else { return job.state = .unusable(.tooFewPictures(listing.count)) }
+            if !ids.isEmpty { remove(ids) }
+
+            let pictures = await Self.read(listing, into: lists)
+            guard !Task.isCancelled else {
+                if let pictures { lists.remove(pictures.id) }
+                return
+            }
+            guard let pictures else { return job.state = .unusable(.tooFewPictures(0)) }
+            put(SequenceOptions(pictures: pictures), into: job)
+            job.chosen = nil
+            if !job.hasSettings {
+                give(presets[.video] ?? .initial(for: .video), to: job)
+                if !job.fits { give(.initial(for: .video), to: job) }
+                job.hasSettings = true
+            }
+            job.state = .ready
+            estimateNext()
+        }
+    }
+
+    private nonisolated static func read(_ listing: SequenceScanner.Listing, into lists: SequenceLists) async -> PictureSequence? {
+        guard let (pictures, list) = try? await SequenceScanner.read(listing), (try? lists.write(list, for: pictures.id)) != nil else { return nil }
+        return pictures
+    }
+
+    private func put(_ sequence: SequenceOptions, into job: ConversionJob) {
+        job.options.sequence = sequence
+        job.info = .sequence(sequence)
+    }
+
+    private func give(_ preset: Preset, to job: ConversionJob) {
+        job.presetID = preset.id
+        job.settings = preset.settings
+        // Pictures are far larger than films: hardly anything plays one of 24 megapixels.
+        if job.isSequence, job.settings.video.maxShortSide == nil, job.info?.video?.size.shortSide ?? 0 > ConversionSettings.shortSideOf4K { job.settings.video.maxShortSide = ConversionSettings.shortSideOf4K }
+    }
+
+    /// The pictures of a film again, each by itself.
+    @discardableResult
+    public func separatePictures(_ id: UUID) async -> [ConversionJob] {
+        guard let job = jobs.first(where: { $0.id == id }), job.isEditable, let sequence = job.options.sequence else { return [] }
+        let lists = lists
+        let files = await Task.detached(priority: .userInitiated) { lists.read(sequence.pictures.id)?.files(sequence.settings) ?? [] }.value
+        guard !files.isEmpty, job.isEditable, let place = jobs.firstIndex(where: { $0.id == id }) else { return [] }
+        let preset = presets[.image] ?? .initial(for: .image)
+        let pictures = files.map { ConversionJob(source: $0, preset: preset, folder: job.folder) }
+        jobs.insert(contentsOf: pictures, at: place)
+        remove([id])
+        read(pictures)
+        return pictures
+    }
+
+    /// Nobody needs to know any more which pictures they were.
+    private func forget(_ gone: [ConversionJob]) {
+        let ids = gone.compactMap { $0.options.sequence?.pictures.id }, lists = lists
+        if !ids.isEmpty { Task.detached { ids.forEach(lists.remove) } }
+    }
+
+    // MARK: - Reading files
+
     /// Asked for in Finder while they were waiting in the list already: they start as they are set there.
     private func startListed(_ files: Set<URL>) {
-        let asked = jobs.filter { files.contains($0.source.standardizedFileURL) && !$0.isJoined && ($0.state == .reading || $0.canStart) }
+        let asked = jobs.filter { files.contains($0.source) && !$0.isJoined && ($0.state == .reading || $0.canStart) }
         // Those still being read start when that is done.
         for job in asked { job.origin = .quickAction }
         guard asked.contains(where: \.canStart), !isShuttingDown else { return }
@@ -248,15 +427,19 @@ public final class ConversionQueue {
     }
 
     public func remove(_ ids: Set<UUID>) {
-        for job in jobs where ids.contains(job.id) { stop(job) }
+        let gone = jobs.filter { ids.contains($0.id) }
+        for job in gone { if job.state == .reading { job.task?.cancel() } else { stop(job) } }
         if let job = estimating?.job, ids.contains(job) { stopEstimating() }
         jobs.removeAll { ids.contains($0.id) }
+        forget(gone)
         startWaiting()
         estimateNext()
     }
 
     public func removeFinished() {
+        let gone = jobs.filter { if case .done = $0.state { true } else { false } }
         jobs.removeAll { if case .done = $0.state { true } else { false } }
+        forget(gone)
     }
 
     /// The order is the order they run in.
@@ -268,13 +451,27 @@ public final class ConversionQueue {
         jobs = rest
     }
 
+    // MARK: - Pictures out of a film
+
+    /// What the folder will be called, and the first and the last picture in it; the last only once it is known how many there are.
+    public func names(of job: ConversionJob, template: NameTemplate) -> (folder: String, first: String, last: String?)? {
+        guard job.settings.takesFrames, let info = job.info, let video = info.video else { return nil }
+        let size = ImageConverter.outputSize(of: job.options.crop?.size(in: video.size) ?? video.size, resize: job.settings.image.resize)
+        let naming = ConversionRequest.Naming(template: template, preset: job.presetID.flatMap(presetName) ?? "", number: job.number)
+        let folder = ConversionRequest(source: job.source, info: info, settings: job.settings, options: job.options, naming: naming)
+            .baseName(size: job.settings.video.rotation % 180 == 0 ? size : PixelSize(size.height, size.width))
+        let count = job.pictureCount, most = FramesPlanner.limit(info, settings: job.settings, options: job.options)
+        let name = { FramesPlanner.fileName($0, folder, count: most, format: job.settings.format) }
+        return (folder, name(1), count.map { name(max(1, $0)) })
+    }
+
     // MARK: - Several files as one
 
     /// Whether those files can be made into one: at least two, all films or all sound, and not being converted.
     public func canJoin(_ ids: Set<UUID>) -> Bool {
         let chosen = jobs.filter { ids.contains($0.id) }
         let kinds = Set(chosen.map { $0.info?.kind })
-        return chosen.count > 1 && (kinds == [.video] || kinds == [.audio]) && chosen.allSatisfy { $0.isEditable && ($0.info?.duration ?? 0) > 0 }
+        return chosen.count > 1 && (kinds == [.video] || kinds == [.audio]) && chosen.allSatisfy { $0.isEditable && !$0.isSequence && ($0.info?.duration ?? 0) > 0 }
     }
 
     /// Puts one file in place of several, in the order of the list. Each goes in as it was cut and cropped; the settings are those of the first.
@@ -330,7 +527,7 @@ public final class ConversionQueue {
 
     /// Several parts of the file become the new one, in the order they have in it.
     public func assemble(_ id: UUID, from parts: [TimeRangeCut]) {
-        guard parts.count > 1, let job = jobs.first(where: { $0.id == id }), job.isEditable, !job.isJoined else { return }
+        guard parts.count > 1, let job = jobs.first(where: { $0.id == id }), job.isEditable, !job.isJoined, !job.isSequence else { return }
         job.options.cut = nil
         job.options.parts = parts
         // A track can't be taken apart with the film; drawn on the picture its text is there all the same.
@@ -342,7 +539,7 @@ public final class ConversionQueue {
     /// Puts one file for each part in place of the file, all with its settings.
     @discardableResult
     public func divide(_ id: UUID, into parts: [TimeRangeCut]) -> [ConversionJob] {
-        guard let place = jobs.firstIndex(where: { $0.id == id }), jobs[place].isEditable, !jobs[place].isJoined, !parts.isEmpty else { return [] }
+        guard let place = jobs.firstIndex(where: { $0.id == id }), jobs[place].isEditable, !jobs[place].isJoined, !jobs[place].isSequence, !parts.isEmpty else { return [] }
         let whole = jobs[place]
         let divided = parts.enumerated().map { number, cut in
             let job = ConversionJob(source: whole.source, preset: Preset(id: "", name: "", settings: whole.settings), folder: whole.folder)
@@ -388,13 +585,13 @@ public final class ConversionQueue {
             case .reading, .waiting, .running, .paused: origin = job.origin
             default: break
             }
-            return SavedJob(source: job.source, presetID: job.presetID, settings: job.hasSettings ? job.settings : nil, options: job.options, origin: origin, folder: job.folder)
+            return SavedJob(source: job.source, presetID: job.presetID, settings: job.hasSettings ? job.settings : nil, options: job.options, origin: origin, folder: job.folder, chosen: job.chosen)
         }
     }
 
     public func restore(_ saved: [SavedJob]) {
         let restored = saved.map { saved in
-            let job = ConversionJob(source: saved.source, preset: Preset(id: "", name: "", settings: saved.settings ?? Preset.initial(for: .video).settings), origin: saved.origin, folder: saved.folder)
+            let job = ConversionJob(source: saved.source, preset: Preset(id: "", name: "", settings: saved.settings ?? Preset.initial(for: .video).settings), origin: saved.origin, folder: saved.folder, isSequence: saved.chosen != nil || saved.options.sequence != nil)
             job.presetID = saved.presetID
             job.hasSettings = saved.settings != nil
             job.options = saved.options
@@ -402,11 +599,21 @@ public final class ConversionQueue {
                 // Read when they were joined.
                 job.info = .joined(job.options.joined)
                 job.state = .ready
+            } else if let sequence = job.options.sequence {
+                put(sequence, into: job)
+                job.state = lists.has(sequence.pictures.id) && FileManager.default.fileExists(atPath: job.source.path) ? .ready : .unusable(.sourceMissing)
             }
             return job
         }
         jobs += restored
-        read(restored.filter { !$0.isJoined })
+        let kept = Set(jobs.compactMap { $0.options.sequence?.pictures.id }), lists = lists
+        lists.keepOnly(kept)
+        read(restored.filter { !$0.isJoined && !$0.isSequence })
+        for (job, saved) in zip(restored, saved) {
+            guard let chosen = saved.chosen else { continue }
+            job.chosen = chosen
+            lookThrough(job, chosen, inPlaceOf: [])
+        }
         estimateNext()
     }
 
@@ -414,9 +621,8 @@ public final class ConversionQueue {
 
     public func apply(_ preset: Preset, to ids: Set<UUID>) {
         for job in jobs where ids.contains(job.id) && job.isEditable {
-            guard let info = job.info, preset.settings.accepts(info) else { continue }
-            job.presetID = preset.id
-            job.settings = preset.settings
+            guard let info = job.info, preset.settings.accepts(info), !preset.settings.takesFrames || job.takes(preset.settings) else { continue }
+            give(preset, to: job)
             renew(job)
         }
     }
@@ -438,6 +644,7 @@ public final class ConversionQueue {
         body(&options)
         guard options != job.options else { return }
         job.options = options
+        if let sequence = options.sequence { put(sequence, into: job) }
         renew(job)
     }
 
@@ -446,6 +653,7 @@ public final class ConversionQueue {
         job.state = .ready
         job.progress = ConversionProgress()
         job.estimate = nil
+        (job.frames, job.freeBytes, job.isConfirmed) = (nil, nil, false)
         job.wasEstimated = false
         job.wasChanged = true
         if estimating?.job == job.id { stopEstimating() }
@@ -457,20 +665,39 @@ public final class ConversionQueue {
     /// One file after the other, and only while nothing is being converted: an estimate encodes a few seconds of the file.
     private func estimateNext() {
         guard !isShuttingDown, estimating == nil, !isWorking,
-              let job = jobs.first(where: { $0.state == .ready && $0.fits && !$0.wasEstimated }), let info = job.info else { return }
+              let job = jobs.first(where: { !$0.wasEstimated && $0.state == .ready && $0.fits }), let info = job.info else { return }
         let converter = Converter(ConversionRequest(source: job.source, info: info, settings: job.settings, options: job.options), tools: tools, temporaryFiles: temporaryFiles)
+        let destination = destination(of: job)
         let task = Task {
             // Someone moving a slider asks for something else ten times a second.
             if job.wasChanged { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled else { return }
-            let bytes = try? await converter.estimatedBytes()
-            guard !Task.isCancelled else { return }
-            job.estimate = bytes
+            if job.settings.takesFrames {
+                let frames = try? await converter.estimatedFrames(), free = await Self.freeBytes(in: destination)
+                guard !Task.isCancelled else { return }
+                (job.frames, job.freeBytes, job.estimate) = (frames, free, frames?.bytes)
+            } else {
+                let bytes = try? await converter.estimatedBytes()
+                guard !Task.isCancelled else { return }
+                job.estimate = bytes
+            }
             job.wasEstimated = true
             estimating = nil
             estimateNext()
         }
         estimating = (job.id, task)
+    }
+
+    private func destination(of job: ConversionJob) -> URL { job.folder ?? folder ?? job.source.deletingLastPathComponent() }
+
+    private nonisolated static func freeBytes(in folder: URL) async -> Int64? { OutputPlacement.freeBytes(in: folder) }
+
+    /// Looks again how much room there is for pictures: something may have been deleted, or they go to another disk now.
+    public func measureRoom() {
+        for job in jobs where job.frames != nil && job.state == .ready {
+            let destination = destination(of: job)
+            Task { job.freeBytes = await Self.freeBytes(in: destination) }
+        }
     }
 
     private func stopEstimating() {
@@ -480,7 +707,10 @@ public final class ConversionQueue {
 
     // MARK: - Running
 
-    /// Everything ready, in the order of the list.
+    /// Somebody has seen how many pictures it will write.
+    public func confirm(_ id: UUID) { jobs.first { $0.id == id }?.isConfirmed = true }
+
+    /// Everything ready, in the order of the list. What needs somebody to agree first stays as it is.
     public func start() { start(Set(startable.map(\.id))) }
 
     public func start(_ ids: Set<UUID>) {
@@ -491,7 +721,7 @@ public final class ConversionQueue {
     private func enqueue(_ ids: Set<UUID>) {
         if !isWorking { batch = [] }
         stopEstimating()
-        for job in jobs where ids.contains(job.id) && job.canStart {
+        for job in jobs where ids.contains(job.id) && job.canStart && !job.needsConfirmation {
             job.state = .waiting
             batch.insert(job.id)
             job.number = batch.count
@@ -501,7 +731,11 @@ public final class ConversionQueue {
 
     /// Once more, whatever came of it before.
     public func retry(_ ids: Set<UUID>) {
-        for job in jobs where ids.contains(job.id) && job.isEditable { renew(job) }
+        for job in jobs where ids.contains(job.id) && job.isEditable {
+            let isConfirmed = job.isConfirmed
+            renew(job)
+            job.isConfirmed = isConfirmed
+        }
         start(ids)
     }
 
@@ -545,6 +779,7 @@ public final class ConversionQueue {
         isShuttingDown = true
         stopEstimating()
         cancelAll()
+        for job in jobs where job.state == .reading { job.task?.cancel() }
         for task in tasks { await task.value }
         isShuttingDown = false
     }
@@ -552,10 +787,10 @@ public final class ConversionQueue {
     private func startWaiting() {
         guard !isPaused else { return }
         // Counted once: with a thousand files in the list this runs every time one of them is done.
-        let active = jobs.filter(\.isActive)
+        let active = jobs.filter(\.isUnderWay)
         var heavyIsFree = !active.contains(where: \.isHeavy)
         var lightLeft = lightLimit - active.count { !$0.isHeavy }
-        for job in jobs where job.state == .waiting {
+        for job in jobs where job.isWaiting {
             if !heavyIsFree, lightLeft <= 0 { return }
             if job.isHeavy {
                 if heavyIsFree { run(job); heavyIsFree = false }
@@ -570,9 +805,11 @@ public final class ConversionQueue {
         job.state = .running
         job.progress = ConversionProgress()
         job.log = Converter.Log()
+        let sequence = job.options.sequence, lists = lists
         let converter = Converter(
             ConversionRequest(source: job.source, info: info, settings: job.settings, options: job.options, folder: job.folder ?? folder,
-                              naming: .init(template: nameTemplate, preset: job.presetID.flatMap(presetName) ?? "", number: job.number)),
+                              naming: .init(template: nameTemplate, preset: job.presetID.flatMap(presetName) ?? "", number: job.number),
+                              pictures: sequence.flatMap { lists.read($0.pictures.id)?.files($0.settings) } ?? [], isConfirmed: job.isConfirmed),
             tools: tools, temporaryFiles: temporaryFiles
         ) { [weak job] progress in
             Task { @MainActor in if job?.isActive == true { job?.progress = progress } }
@@ -586,6 +823,7 @@ public final class ConversionQueue {
             job.task = nil
             // Cancelled meanwhile: it already says so, unless it was finished just before.
             if job.isActive { job.state = state } else if case .done = state { job.state = state }
+            if case .failed(.needsConfirmation(let files, let bytes)) = job.state { ask(job, FrameEstimate(files: files, bytes: bytes)) }
             startWaiting()
             if !isWorking {
                 onFinished?()
@@ -594,38 +832,11 @@ public final class ConversionQueue {
         }
     }
 
-    // MARK: - All of it
-
-    /// Before and after of every file whose new size is known or can be told, for the two bars above the list.
-    public var totals: (before: Int64, after: Int64, count: Int) {
-        jobs.reduce(into: (0, 0, 0)) { totals, job in
-            guard let before = job.originalBytes, let after = job.expectedBytes else { return }
-            totals.before += before
-            totals.after += after
-            totals.count += 1
-        }
-    }
-
-    /// Of what was asked for since nothing was running: how many files there are and how many are through, well or not.
-    public var batchCounts: (finished: Int, all: Int) {
-        let asked = jobs.filter { batch.contains($0.id) && $0.state != .ready && $0.state != .cancelled }
-        return (asked.count { !$0.isActive && $0.state != .waiting }, asked.count)
-    }
-
-    /// Of the batch: how far along, by the work in each file.
-    public var overall: (fraction: Double, secondsLeft: Double?, running: Int, waiting: Int) {
-        let asked = jobs.filter { $0.isActive || $0.state == .waiting }
-        let done = jobs.filter { job in if case .done = job.state { batch.contains(job.id) } else { false } }
-        let finished = done.reduce(0) { $0 + $1.work } + asked.reduce(0) { $0 + ($1.isActive ? $1.work * $1.progress.fraction : 0) }
-        let total = (asked + done).reduce(0) { $0 + $1.work }
-        let running = asked.filter(\.isActive)
-        let left = running.compactMap(\.progress.secondsLeft).max()
-        let waiting = asked.filter { $0.state == .waiting && $0.isHeavy }.reduce(0) { $0 + $1.work }
-        // What waits is taken to go as fast as what runs, work for work.
-        let film = running.first(where: \.isHeavy)
-        let pace = film.flatMap { film in film.progress.secondsLeft.flatMap { $0 > 0 ? film.work * (1 - film.progress.fraction) / $0 : nil } }
-        let seconds = waiting == 0 ? left : left.flatMap { left in pace.flatMap { $0 > 0 ? left + waiting / $0 : nil } }
-        return (total > 0 ? finished / total : 0, seconds, running.count, asked.count - running.count)
+    private func ask(_ job: ConversionJob, _ frames: FrameEstimate) {
+        (job.frames, job.estimate, job.wasEstimated) = (frames, frames.bytes, true)
+        job.state = .ready
+        measureRoom()
+        onNeedsConfirmation?(job)
     }
 }
 
@@ -638,4 +849,6 @@ public struct SavedJob: Hashable, Codable, Sendable {
     public var options: FileOptions
     public var origin: ConversionJob.Origin
     public var folder: URL?
+    /// The folder or files whose pictures become one film, when nobody has looked through them yet.
+    public var chosen: [URL]?
 }

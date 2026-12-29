@@ -12,6 +12,64 @@
         }
       }
     },
+    "%@ a second": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ảnh mỗi giây"
+          }
+        }
+      }
+    },
+    "%@ and %lld others": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ and %#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg other"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ và %2$lld ảnh khác"
+          }
+        }
+      }
+    },
+    "%@ are free on this disk.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đĩa này còn trống %@."
+          }
+        }
+      }
+    },
     "%@ can't be read. Take it out of the folder or replace it, then try again.": {
       "localizations": {
         "vi": {
@@ -38,6 +96,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ không chứa được %@ khi giữ nguyên. Hãy chọn định dạng hoặc codec khác."
+          }
+        }
+      }
+    },
+    "%@ for each of them": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi tệp thành %@"
           }
         }
       }
@@ -72,12 +140,62 @@
         }
       }
     },
+    "%@ long": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dài %@"
+          }
+        }
+      }
+    },
     "%@ needs a value after it.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Sau %@ phải có một giá trị."
+          }
+        }
+      }
+    },
+    "%@ per picture": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ mỗi ảnh"
+          }
+        }
+      }
+    },
+    "%@ pictures per second": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ảnh mỗi giây"
+          }
+        }
+      }
+    },
+    "%@ s": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ giây"
+          }
+        }
+      }
+    },
+    "%@, and %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
           }
         }
       }
@@ -154,6 +272,62 @@
         }
       }
     },
+    "%lld files ready": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file ready"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files ready"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tệp sẵn sàng"
+          }
+        }
+      }
+    },
+    "%lld files that are no pictures are left out": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file that is no picture is left out"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files that are no pictures are left out"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ qua %lld tệp không phải ảnh"
+          }
+        }
+      }
+    },
     "%lld files, joined": {
       "localizations": {
         "vi": {
@@ -194,6 +368,16 @@
         }
       }
     },
+    "%lld of %lld pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld trong %2$lld ảnh"
+          }
+        }
+      }
+    },
     "%lld parts, %@": {
       "localizations": {
         "en": {
@@ -206,6 +390,432 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld đoạn, %@"
+          }
+        }
+      }
+    },
+    "%lld pictures": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld picture"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pictures"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ảnh"
+          }
+        }
+      }
+    },
+    "%lld pictures are missing: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@count@ missing: %2$@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg picture is"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pictures are"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thiếu %1$lld ảnh: %2$@"
+          }
+        }
+      }
+    },
+    "%lld pictures can't be read, and the video stops at them: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@count@: %2$@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg picture can't be read, and the video stops at it"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pictures can't be read, and the video stops at them"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được %1$lld ảnh, và video sẽ dừng ở đó: %2$@"
+          }
+        }
+      }
+    },
+    "%lld pictures don't say when they were taken, so they can only go by name": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld picture doesn't say when it was taken, so they can only go by name"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pictures don't say when they were taken, so they can only go by name"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ảnh không ghi ngày chụp, nên chỉ xếp được theo tên"
+          }
+        }
+      }
+    },
+    "%lld pictures from %lld videos": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld ảnh từ %2$lld video"
+          }
+        }
+      }
+    },
+    "%lld pictures from one video": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld picture from one video"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pictures from one video"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ảnh từ một video"
+          }
+        }
+      }
+    },
+    "%lld pictures have another shape and get bars": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld picture has another shape and gets bars"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pictures have another shape and get bars"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ảnh lệch tỉ lệ, sẽ có viền"
+          }
+        }
+      }
+    },
+    "%lld pictures have another shape and lose their edges": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld picture has another shape and loses its edges"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pictures have another shape and lose their edges"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ảnh lệch tỉ lệ, sẽ mất phần rìa"
+          }
+        }
+      }
+    },
+    "%lld pictures in the folder “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@count@ in the folder “%2$@”"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg picture"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pictures"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld ảnh trong thư mục “%2$@”"
+          }
+        }
+      }
+    },
+    "%lld pictures need about %@. This disk has %@ left.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld ảnh cần khoảng %2$@. Đĩa này chỉ còn %3$@."
+          }
+        }
+      }
+    },
+    "%lld pictures stand upright and get bars": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld picture stands upright and gets bars"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pictures stand upright and get bars"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ảnh chụp dọc, sẽ có viền hai bên"
+          }
+        }
+      }
+    },
+    "%lld pictures stand upright and lose their edges": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld picture stands upright and loses its edges"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pictures stand upright and lose their edges"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ảnh chụp dọc, sẽ mất phần trên và dưới"
+          }
+        }
+      }
+    },
+    "%lld pictures, about %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@count@, about %2$@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg picture"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pictures"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld ảnh, khoảng %2$@"
+          }
+        }
+      }
+    },
+    "%lld RAW files of the same name are left out": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld RAW file of the same name is left out"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld RAW files of the same name are left out"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ qua %lld tệp RAW trùng tên"
+          }
+        }
+      }
+    },
+    "%lld videos from %lld pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld video từ %2$lld ảnh"
+          }
+        }
+      }
+    },
+    "8 bit": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8 bit"
+          }
+        }
+      }
+    },
+    "16 bit": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "16 bit"
           }
         }
       }
@@ -250,6 +860,38 @@
         }
       }
     },
+    "A picture every second": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi giây một ảnh"
+          }
+        }
+      }
+    },
+    "A picture every second would be %lld.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi giây lấy một ảnh thì chỉ có %lld ảnh."
+          }
+        }
+      }
+    },
+    "A picture of each scene": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi cảnh một ảnh"
+          }
+        }
+      }
+    },
     "A quotation mark is never closed.": {
       "localizations": {
         "vi": {
@@ -266,6 +908,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Phụ đề bật tắt được"
+          }
+        }
+      }
+    },
+    "A video needs at least two pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một video cần ít nhất hai ảnh"
+          }
+        }
+      }
+    },
+    "A video needs at least two pictures.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một video cần ít nhất hai ảnh."
           }
         }
       }
@@ -463,12 +1125,42 @@
         }
       }
     },
+    "As many as there are scenes": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có bao nhiêu cảnh thì bấy nhiêu ảnh"
+          }
+        }
+      }
+    },
     "Asks updates.dangkhoabach.vn once a day for a new version. It is the only connection FormatChef makes.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Mỗi ngày hỏi updates.dangkhoabach.vn một lần xem có bản mới không. Đây là kết nối mạng duy nhất của FormatChef."
+          }
+        }
+      }
+    },
+    "At": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lúc"
+          }
+        }
+      }
+    },
+    "at %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lúc %@"
           }
         }
       }
@@ -674,6 +1366,16 @@
         }
       }
     },
+    "Choose a folder of pictures, or the pictures themselves.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn một thư mục ảnh, hoặc chọn thẳng các ảnh."
+          }
+        }
+      }
+    },
     "Choose a Folder…": {
       "localizations": {
         "vi": {
@@ -734,6 +1436,16 @@
         }
       }
     },
+    "Clear cuts": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cảnh đổi rõ"
+          }
+        }
+      }
+    },
     "Click a file with the right button, then choose Quick Actions › Convert with FormatChef. If it isn't there, turn it on under Quick Actions › Customize…": {
       "localizations": {
         "vi": {
@@ -750,6 +1462,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codec"
+          }
+        }
+      }
+    },
+    "Colours": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Màu"
           }
         }
       }
@@ -894,6 +1616,16 @@
         }
       }
     },
+    "Date taken": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngày chụp"
+          }
+        }
+      }
+    },
     "Date, place and camera": {
       "localizations": {
         "vi": {
@@ -1000,6 +1732,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kết thúc"
+          }
+        }
+      }
+    },
+    "every %lld frames": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cứ %lld khung lấy một"
+          }
+        }
+      }
+    },
+    "Every few frames": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cách vài khung hình"
+          }
+        }
+      }
+    },
+    "every frame": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mọi khung hình"
+          }
+        }
+      }
+    },
+    "Every frame": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi khung hình"
           }
         }
       }
@@ -1115,12 +1887,32 @@
         }
       }
     },
+    "Filled": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đầy khung"
+          }
+        }
+      }
+    },
     "Finished": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Đã xong"
+          }
+        }
+      }
+    },
+    "First": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đầu"
           }
         }
       }
@@ -1171,6 +1963,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ví dụ: %@"
+          }
+        }
+      }
+    },
+    "For flicker between pictures. Takes a little longer.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi các ảnh sáng tối chập chờn. Lâu hơn một chút."
           }
         }
       }
@@ -1235,12 +2037,32 @@
         }
       }
     },
+    "Frame": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khung"
+          }
+        }
+      }
+    },
     "Frame rate": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Khung hình/giây"
+          }
+        }
+      }
+    },
+    "Frames": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khung hình"
           }
         }
       }
@@ -1326,6 +2148,16 @@
         }
       }
     },
+    "Hard cuts only": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ cảnh đổi hẳn"
+          }
+        }
+      }
+    },
     "HEIC": {
       "localizations": {
         "vi": {
@@ -1404,6 +2236,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Không xuống dưới %@ được. Hãy cắt ngắn hơn, hoặc bỏ tiếng."
+          }
+        }
+      }
+    },
+    "It gets %@ long: %lld pictures a second is the fastest, and none is left out.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sẽ dài %1$@: nhanh nhất là %2$lld ảnh mỗi giây, và không ảnh nào bị bỏ."
           }
         }
       }
@@ -1591,6 +2433,26 @@
         }
       }
     },
+    "key frames": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "khung hình chính"
+          }
+        }
+      }
+    },
+    "Key frames only": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ khung hình chính"
+          }
+        }
+      }
+    },
     "Kind": {
       "localizations": {
         "vi": {
@@ -1631,6 +2493,16 @@
         }
       }
     },
+    "Last": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuối"
+          }
+        }
+      }
+    },
     "Launch at Login": {
       "localizations": {
         "vi": {
@@ -1661,6 +2533,16 @@
         }
       }
     },
+    "Length": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tổng"
+          }
+        }
+      }
+    },
     "Letter size": {
       "localizations": {
         "vi": {
@@ -1677,6 +2559,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sáng"
+          }
+        }
+      }
+    },
+    "Like the first picture": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Như ảnh đầu tiên"
           }
         }
       }
@@ -1711,12 +2603,32 @@
         }
       }
     },
+    "long in all": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "là tổng thời lượng"
+          }
+        }
+      }
+    },
     "Longest side": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Cạnh dài"
+          }
+        }
+      }
+    },
+    "Look at it…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem lại…"
           }
         }
       }
@@ -1784,6 +2696,36 @@
         }
       }
     },
+    "Make one video": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Làm thành một video"
+          }
+        }
+      }
+    },
+    "Make One Video": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Làm thành một video"
+          }
+        }
+      }
+    },
+    "Make Video": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Làm video"
+          }
+        }
+      }
+    },
     "Makes two parts of this one, at the moment shown": {
       "localizations": {
         "vi": {
@@ -1840,6 +2782,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thêm cho ffmpeg"
+          }
+        }
+      }
+    },
+    "More than half a minute makes a very large file.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dài hơn nửa phút thì tệp sẽ rất lớn."
           }
         }
       }
@@ -1964,6 +2916,16 @@
         }
       }
     },
+    "New Video from Pictures…": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video mới từ ảnh…"
+          }
+        }
+      }
+    },
     "Next part": {
       "localizations": {
         "vi": {
@@ -1980,6 +2942,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cạnh tệp gốc"
+          }
+        }
+      }
+    },
+    "Next to the pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cạnh thư mục ảnh"
           }
         }
       }
@@ -2010,6 +2982,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Không có"
+          }
+        }
+      }
+    },
+    "Not one is left out. For editing, effects and measuring.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bỏ khung nào. Để dựng phim, làm kỹ xảo và đo đạc."
+          }
+        }
+      }
+    },
+    "Not enough room": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đủ chỗ"
           }
         }
       }
@@ -2094,6 +3086,16 @@
         }
       }
     },
+    "Notices": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhận ra"
+          }
+        }
+      }
+    },
     "Number, counted from 01": {
       "localizations": {
         "vi": {
@@ -2145,6 +3147,16 @@
         }
       }
     },
+    "one every %@": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cứ %@ một ảnh"
+          }
+        }
+      }
+    },
     "One file": {
       "localizations": {
         "vi": {
@@ -2175,12 +3187,82 @@
         }
       }
     },
+    "One frame in": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lấy một trong mỗi"
+          }
+        }
+      }
+    },
     "One frame on": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Tới một khung hình"
+          }
+        }
+      }
+    },
+    "One moment": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một thời điểm"
+          }
+        }
+      }
+    },
+    "one of each scene": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mỗi cảnh một ảnh"
+          }
+        }
+      }
+    },
+    "One of each scene": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi cảnh một ảnh"
+          }
+        }
+      }
+    },
+    "One picture after the other, in the order of their names.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hết ảnh này tới ảnh kia, theo thứ tự tên."
+          }
+        }
+      }
+    },
+    "One picture each time the film cuts to something else.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi lần phim chuyển sang cảnh khác thì lấy một ảnh."
+          }
+        }
+      }
+    },
+    "One video from %lld pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một video từ %lld ảnh"
           }
         }
       }
@@ -2201,6 +3283,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mở Cài đặt Hệ thống"
+          }
+        }
+      }
+    },
+    "Open the folder": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở thư mục"
+          }
+        }
+      }
+    },
+    "Open the Folder": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở thư mục"
           }
         }
       }
@@ -2235,6 +3337,16 @@
         }
       },
       "extractionState": "manual"
+    },
+    "Order": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thứ tự"
+          }
+        }
+      }
     },
     "Original": {
       "localizations": {
@@ -2343,6 +3455,26 @@
         }
       }
     },
+    "Per picture": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi ảnh"
+          }
+        }
+      }
+    },
+    "Per second": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi giây"
+          }
+        }
+      }
+    },
     "Percent": {
       "localizations": {
         "vi": {
@@ -2373,6 +3505,16 @@
         }
       }
     },
+    "Pick by what the file is for. These make a folder of pictures out of a video.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn theo việc cần dùng. Các preset này tạo một thư mục ảnh từ một video."
+          }
+        }
+      }
+    },
     "Picture": {
       "localizations": {
         "vi": {
@@ -2389,6 +3531,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ảnh"
+          }
+        }
+      }
+    },
+    "Pictures a second": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Số ảnh mỗi giây"
+          }
+        }
+      }
+    },
+    "Pictures can't be taken out of joined files. Take them apart, or choose another preset.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không lấy ảnh được từ các tệp đã nối. Hãy tách chúng ra, hoặc chọn preset khác."
+          }
+        }
+      }
+    },
+    "pictures from %lld videos": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ảnh từ %lld video"
+          }
+        }
+      }
+    },
+    "pictures from one video": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ảnh từ một video"
+          }
+        }
+      }
+    },
+    "Pictures in WebP are slow to write.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghi ảnh WebP khá chậm."
+          }
+        }
+      }
+    },
+    "Pictures of another shape": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh lệch tỉ lệ"
+          }
+        }
+      }
+    },
+    "pictures per second": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ảnh mỗi giây"
           }
         }
       }
@@ -2614,6 +3826,16 @@
         }
       }
     },
+    "seconds per picture": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "giây mỗi ảnh"
+          }
+        }
+      }
+    },
     "Save as a preset": {
       "localizations": {
         "vi": {
@@ -2690,6 +3912,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Xem giấy phép…"
+          }
+        }
+      }
+    },
+    "Show the Folder in Finder": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện thư mục trong Finder"
           }
         }
       }
@@ -2774,6 +4006,16 @@
         }
       }
     },
+    "Small changes too": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cả thay đổi nhỏ"
+          }
+        }
+      }
+    },
     "Smaller than a GIF and with all colours. For the web and chats.": {
       "localizations": {
         "vi": {
@@ -2835,6 +4077,26 @@
         }
       },
       "extractionState": "manual"
+    },
+    "Smooth brightness changes": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Làm mượt thay đổi độ sáng"
+          }
+        }
+      }
+    },
+    "So many a second": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vài ảnh mỗi giây"
+          }
+        }
+      }
     },
     "Sound": {
       "localizations": {
@@ -2966,12 +4228,32 @@
         }
       }
     },
+    "Take": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lấy"
+          }
+        }
+      }
+    },
     "The pictures need about %@, and only %@ are free.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Các ảnh cần khoảng %@, mà ổ đĩa chỉ còn trống %@."
+          }
+        }
+      }
+    },
+    "The RAW files go in instead of the others. That takes longer.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng các tệp RAW thay cho ảnh cùng tên. Sẽ lâu hơn."
           }
         }
       }
@@ -3013,6 +4295,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tách ra"
+          }
+        }
+      }
+    },
+    "Take apart into %lld files": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tách lại thành %lld tệp"
           }
         }
       }
@@ -3163,6 +4455,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Khung quanh phần được giữ lại"
+          }
+        }
+      }
+    },
+    "The frames the film keeps whole. Done in seconds, and they sit where the film put them.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Những khung hình phim lưu trọn vẹn. Xong trong vài giây, nằm ở chỗ phim đã đặt."
           }
         }
       }
@@ -3357,6 +4659,16 @@
         }
       }
     },
+    "There is no picture here that can be read.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ở đây không có ảnh nào đọc được."
+          }
+        }
+      }
+    },
     "There is no picture in this file.": {
       "localizations": {
         "vi": {
@@ -3383,6 +4695,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tệp này không có tiếng."
+          }
+        }
+      }
+    },
+    "There is only one in what you chose. A RAW file beside a picture of the same name counts as one with it.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phần bạn chọn chỉ có một ảnh. Tệp RAW nằm cạnh ảnh cùng tên được tính là một với ảnh đó."
+          }
+        }
+      }
+    },
+    "They take about %@ and go into the new folder “%@”.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các ảnh chiếm khoảng %1$@ và nằm trong thư mục mới “%2$@”."
           }
         }
       }
@@ -3517,12 +4849,42 @@
         }
       }
     },
+    "This would write %@. It came from a watched folder, so it waits for you.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Việc này sẽ ghi %@. Phim đến từ thư mục theo dõi nên đang chờ bạn."
+          }
+        }
+      }
+    },
+    "This would write %@. It waits until you agree.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Việc này sẽ ghi %@. Nó chờ tới khi bạn đồng ý."
+          }
+        }
+      }
+    },
     "Time": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "Giờ"
+          }
+        }
+      }
+    },
+    "To look through a film, or to find one moment.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Để xem lướt một bộ phim, hoặc tìm một khoảnh khắc."
           }
         }
       }
@@ -3727,6 +5089,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dùng cho video mới"
+          }
+        }
+      }
+    },
+    "Use the RAW files": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng các tệp RAW"
           }
         }
       }
@@ -3985,6 +5357,16 @@
         }
       }
     },
+    "Whole": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vừa khung"
+          }
+        }
+      }
+    },
     "Whole file": {
       "localizations": {
         "vi": {
@@ -4065,6 +5447,36 @@
         }
       }
     },
+    "Write %lld pictures?": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghi %lld ảnh?"
+          }
+        }
+      }
+    },
+    "Write Pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghi ảnh"
+          }
+        }
+      }
+    },
+    "Write very many pictures?": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghi rất nhiều ảnh?"
+          }
+        }
+      }
+    },
     "Your arguments for ffmpeg: %@": {
       "localizations": {
         "vi": {
@@ -4125,12 +5537,32 @@
         }
       }
     },
+    "At most 4K": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tối đa 4K"
+          }
+        }
+      }
+    },
     "in %lld of %lld files": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
             "value": "ở %lld trong %lld tệp"
+          }
+        }
+      }
+    },
+    "In a new folder": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trong một thư mục mới"
           }
         }
       }

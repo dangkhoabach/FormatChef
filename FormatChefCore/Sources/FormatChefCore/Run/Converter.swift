@@ -10,8 +10,8 @@ public struct ConversionRequest: Sendable {
     public var folder: URL?
     /// How the new file is named, with what the file itself doesn't tell.
     public var naming: Naming
-    /// The files a film is made of, in their order, when `options` has a sequence.
-    public var pictures: [URL]
+    /// The files a film is made of, in their order, when `options` has a sequence. Asked for when they are needed: ten thousand take a moment to find out.
+    public var pictures: @Sendable () -> [URL]
     /// Somebody has seen how many pictures will be taken out of the film, and agreed.
     public var isConfirmed: Bool
 
@@ -27,7 +27,7 @@ public struct ConversionRequest: Sendable {
         }
     }
 
-    public init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(), folder: URL? = nil, naming: Naming = Naming(), pictures: [URL] = [], isConfirmed: Bool = false) {
+    public init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(), folder: URL? = nil, naming: Naming = Naming(), pictures: @autoclosure @escaping @Sendable () -> [URL] = [], isConfirmed: Bool = false) {
         self.source = source
         // Frames are taken out of the parts where they are: putting the parts together would encode them for nothing.
         (self.options, self.info) = settings.takesFrames ? (options, info) : options.assembled(source, info)
@@ -271,7 +271,7 @@ public final class Converter: @unchecked Sendable {
     // MARK: - Many pictures as one film
 
     private func encode(_ plan: CommandPlan, of shape: FrameShape, to output: URL) async throws {
-        let pictures = request.pictures
+        let pictures = request.pictures()
         guard !pictures.isEmpty, pictures.count == request.info.pictureCount else { throw ConversionFailure.sourceMissing }
         if let missing = pictures.first(where: { !FileManager.default.fileExists(atPath: $0.path) }) { throw ConversionFailure.picture(name: missing.lastPathComponent) }
 
@@ -498,9 +498,7 @@ public final class Converter: @unchecked Sendable {
 
     /// Before anything is written: whether it fits on the disk, and whether somebody has to agree to so much.
     private func checkRoom(in folder: URL, for limit: Int?, of size: PixelSize?) async throws {
-        let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
-        // The larger one counts what macOS makes room for; only some disks have it.
-        let free = [values?.volumeAvailableCapacity.map(Int64.init), values?.volumeAvailableCapacityForImportantUsage].compactMap { $0 }.max() ?? .max
+        let free = OutputPlacement.freeBytes(in: folder) ?? .max
         // No picture is larger than its pixels as they are. Most films are settled by that, without trying anything.
         let pixel = [.jpeg, .webp].contains(request.settings.format) ? 3 : request.settings.frames?.keepsDepth == true ? 8 : 4, each = Int64((size?.pixels ?? 0) * pixel + 100_000)
         let fits = { (files: Int) in files <= FrameEstimate.mostFiles && Int64(files) * each <= min(FrameEstimate.mostBytes, free) }

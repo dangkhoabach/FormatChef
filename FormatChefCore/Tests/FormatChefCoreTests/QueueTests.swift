@@ -10,7 +10,7 @@ struct QueueTests {
 
     init() throws {
         folder = try Folder()
-        queue = ConversionQueue(tools: tools, temporaryFiles: folder.temporaryFiles, lightLimit: 3)
+        queue = ConversionQueue(tools: tools, temporaryFiles: folder.temporaryFiles, lists: folder.lists, lightLimit: 3)
     }
 
     func until(_ seconds: Double = 60, _ condition: () -> Bool) async throws {
@@ -55,7 +55,7 @@ struct QueueTests {
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(jobs.allSatisfy(isDone) && finished == 1)
-        #expect(queue.overall.fraction == 1)
+        #expect(queue.sum.batch == 5 && queue.sum.batchFinished == 5)
     }
 
     /// A small film after a large one is not taken to need as long for each of its seconds.
@@ -66,7 +66,7 @@ struct QueueTests {
         jobs[0].state = .running
         jobs[0].progress = ConversionProgress(fraction: 0.5, speed: 1, secondsLeft: 9)
         jobs[1].state = .waiting
-        let left = try #require(queue.overall.secondsLeft)
+        let left = try #require(queue.sum.secondsLeft)
         #expect(abs(left - 11) < 0.1)
         jobs[0].state = .ready
         jobs[1].state = .ready
@@ -135,7 +135,7 @@ struct QueueTests {
         let jobs = try await add(["a.mp4", "b.wav"])
         try await until { jobs.allSatisfy { $0.estimate != nil } }
         #expect(jobs[1].estimate == 48_000)
-        #expect(queue.totals.count == 2 && queue.totals.after == jobs[0].estimate! + 48_000)
+        #expect(queue.sum.measured == 2 && queue.sum.after == jobs[0].estimate! + 48_000)
         queue.change([jobs[1].id]) { $0.audio.bitRate = 320 }
         #expect(jobs[1].estimate == nil)
         try await until { jobs[1].estimate == 80_000 }
@@ -185,7 +185,7 @@ struct QueueTests {
         let saved = try JSONDecoder().decode([SavedJob].self, from: JSONEncoder().encode(queue.unfinished))
         #expect(saved == queue.unfinished && saved.count == 3)
         try FileManager.default.removeItem(at: folder.file("c.wav"))
-        let next = ConversionQueue(tools: tools, temporaryFiles: folder.temporaryFiles)
+        let next = ConversionQueue(tools: tools, temporaryFiles: folder.temporaryFiles, lists: folder.lists)
         next.restore(saved)
         while next.jobs.contains(where: { $0.state == .reading }) { try await Task.sleep(for: .milliseconds(10)) }
         #expect(next.jobs.map(\.name) == ["a.mp4", "c.wav", "d + 1"])
@@ -229,5 +229,24 @@ struct QueueTests {
         // As it was set there.
         #expect(isDone(film) == false && film.state == .failed(.noAudio) || isDone(film))
         #expect(isDone(song) && queue.jobs.count == 2)
+    }
+
+    /// A long list is counted a few times a second, not after every change, and still ends with the right figures.
+    @Test func aLongListIsCountedNowAndThen() async throws {
+        try await makeTone(folder.file("one.wav"), seconds: 0.2)
+        let names = (0..<300).map { "\($0).wav" }
+        for name in names { try FileManager.default.linkItem(at: folder.file("one.wav"), to: folder.file(name)) }
+        try Data("no sound".utf8).write(to: folder.file("bad.wav"))
+        var times = 0
+        queue.onChange = { times += 1 }
+        let jobs = queue.add(names.map(folder.file) + [folder.file("bad.wav")])
+        try await until { queue.sum.ready == 300 && !queue.sum.isReading }
+        #expect(queue.sum.failed == [jobs[300].id] && times < 150)
+        queue.start()
+        #expect(queue.isWorking)
+        try await until { queue.sum.finished.count == 300 }
+        #expect(!queue.isWorking && queue.sum.allDone && queue.sum.batch == 300 && queue.sum.batchFinished == 300 && queue.sum.measured == 300)
+        queue.remove(Set(jobs.map(\.id)))
+        #expect(queue.sum == QueueSum())
     }
 }

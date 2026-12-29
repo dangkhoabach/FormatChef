@@ -10,6 +10,8 @@ struct SizeBars: View {
     /// The new file is there; before that its size is an estimate.
     let isFinal: Bool
     var height: CGFloat = 9
+    /// Room for the second line, so that nothing moves when its size is known.
+    var keepsRoom = true
     var labelWidth: CGFloat = 76
 
     var body: some View {
@@ -17,7 +19,7 @@ struct SizeBars: View {
             line(before) { Capsule().fill(Theme.track) } label: {
                 Text(verbatim: Words.size(before)).foregroundStyle(Theme.secondaryText)
             }
-            line(after ?? 0) {
+            if after != nil || keepsRoom { line(after ?? 0) {
                 GeometryReader { room in
                     Theme.accent.frame(width: room.size.width * min(1, max(0, written)))
                 }
@@ -28,7 +30,7 @@ struct SizeBars: View {
                 if let after {
                     Text(verbatim: (isFinal ? "" : "≈ ") + Words.size(after)).fontWeight(.semibold).foregroundStyle(Theme.text)
                 }
-            }
+            } }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(after.map { Text("Before: \(Words.size(before)). After: \(Words.size($0)).") } ?? Text("Before: \(Words.size(before))."))
