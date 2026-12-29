@@ -72,6 +72,8 @@ It runs in English and Vietnamese, light and dark.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/presets-dark.webp"><img src="docs/screenshots/presets-light.webp" alt="The built-in presets for video, each named after what the file is for"></picture>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sequence-dark.webp"><img src="docs/screenshots/sequence-light.webp" alt="A folder of 360 pictures about to become one video of 12 seconds: the first and last picture, their order, and how many are shown a second"></picture>
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cut-dark.webp"><img src="docs/screenshots/cut-light.webp" alt="The cut sheet: a strip of the film with three parts to keep, the start and end of the chosen one, the picture it starts at, and a file for each part"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menubar-dark.webp"><img src="docs/screenshots/menubar-light.webp" width="360" alt="The menu bar panel: the time left, the size before and after, and what runs and waits"></picture>
@@ -114,6 +116,8 @@ Applications.
 - No video is downloaded, no copy protection is removed, and DVDs and Blu-rays are not read.
 - Dolby Vision and HDR10+ data are not carried over; the HDR10 or HLG picture is.
 - A conversion that is stopped, or cut off by quitting, starts over from the beginning.
+- An H.264 or HEVC conversion that is paused while the Mac sleeps can lose a few frames, and nothing is
+  said about it. Stop it before the Mac sleeps and start it again afterwards.
 - Joined files, and parts put together, are always encoded again. Joined files get the picture size
   of the first.
 - Films from pictures are in ordinary colour, also when the pictures are HDR, and so are pictures taken
