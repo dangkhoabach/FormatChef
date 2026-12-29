@@ -45,6 +45,24 @@ struct ToolProcessTests {
         #expect(Date().timeIntervalSince(started) < 5)
     }
 
+    @Test func aPausedProcessMovesALittleNowAndThen() async throws {
+        let lines = Lines()
+        let process = ToolProcess(shell, arguments: ["-c", "while true; do echo x; done"], breathInterval: 0.3) { lines.append($0) }
+        let task = Task { try await process.run() }
+        while lines.all.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        process.pause()
+        try await Task.sleep(for: .milliseconds(150))
+        let paused = lines.all.count
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(lines.all.count == paused)
+        try await Task.sleep(for: .seconds(2.5))
+        let breathed = lines.all.count
+        #expect(breathed > paused)
+        // Ended while paused, it isn't stopped again on its way out.
+        task.cancel()
+        #expect(try await task.value.status != 0)
+    }
+
     @Test func anFFmpegWhoseAppIsGoneIsEnded() async throws {
         let folder = try Folder()
         // Started from a shell that ends at once, so that it is nobody's child; the other one is ours and stays.

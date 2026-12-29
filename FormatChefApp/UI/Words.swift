@@ -200,6 +200,10 @@ enum Words {
         String(localized: "The original is damaged and could only be read up to \(Timecode.text(seconds, isRough: true)). The new file ends there.", bundle: AppLocale.bundle)
     }
 
+    static var damagedPicture: String {
+        String(localized: "The original is damaged. What is missing or wrong in it is so in the new file too.", bundle: AppLocale.bundle)
+    }
+
     /// Why a file can't become what is chosen for it.
     static func misfit(_ job: ConversionJob) -> String {
         let bundle = AppLocale.bundle, name = job.settings.format.name

@@ -283,6 +283,29 @@ struct EndToEndTests {
         }
     }
 
+    @Test(arguments: ["JPEG", "PNG", "HEIC"])
+    func aDamagedPictureSaysSo(format: String) async throws {
+        let folder = try Folder()
+        let drawn = folder.file("drawn.png"), whole = folder.file("whole 50%d." + format.lowercased())
+        try #require(try await ToolProcess(tools.ffmpeg, arguments: ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080", "-frames:v", "1", "-f", "image2", "-update", "1", drawn.path]).run().succeeded)
+        try ImageConverter.convert(drawn, to: whole, format: try #require(OutputFormat.formats(.image).first { $0.fileExtension == whole.pathExtension || $0.fileExtension == "jpg" && format == "JPEG" }), settings: ImageSettings())
+        let data = try Data(contentsOf: whole)
+        let short = folder.file("short." + whole.pathExtension), overwritten = folder.file("overwritten." + whole.pathExtension)
+        try data.dropLast(data.count / 20).write(to: short)
+        try (data.prefix(data.count / 2) + Data((0..<4096).map { UInt8(truncatingIfNeeded: $0 &* 167 &+ $0 >> 5) }) + data.dropFirst(data.count / 2 + 4096)).write(to: overwritten)
+        for (file, isDamaged) in [(whole, false), (short, true), (overwritten, true)] {
+            for preset in ["tiff", "webp"] {
+                let converted = { try await convert(file, Preset.builtIn(preset)!.settings, folder: folder).result.originalIsDamaged }
+                if isDamaged, format == "HEIC" {
+                    // Nothing of it can be read.
+                    await #expect(throws: ConversionFailure.unreadable, "\(file.lastPathComponent), \(preset)") { try await converted() }
+                } else {
+                    #expect(try await converted() == isDamaged, "\(file.lastPathComponent), \(preset)")
+                }
+            }
+        }
+    }
+
     @Test func aPictureBrokenOffIsNoFilm() async throws {
         let folder = try Folder()
         let whole = folder.file("whole.jpg"), half = folder.file("half.jpg")

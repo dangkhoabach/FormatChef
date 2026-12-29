@@ -3147,6 +3147,16 @@
         }
       }
     },
+    "The original is damaged. What is missing or wrong in it is so in the new file too.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp gốc bị hỏng. Phần thiếu hoặc sai trong đó cũng thiếu hoặc sai trong tệp mới."
+          }
+        }
+      }
+    },
     "The original is never changed, moved or deleted. When there is a file of the same name, the new one gets a number.": {
       "localizations": {
         "vi": {

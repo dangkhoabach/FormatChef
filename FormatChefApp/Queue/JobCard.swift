@@ -66,8 +66,9 @@ struct JobCard: View {
         default:
             if let before = job.originalBytes {
                 SizeBars(before: before, after: job.expectedBytes, written: written, isFinal: isDone)
-                if case .done(let result) = job.state, let seconds = result.breaksOffAt {
-                    message(Words.breaksOff(at: seconds), in: Theme.warning)
+                if case .done(let result) = job.state {
+                    if let seconds = result.breaksOffAt { message(Words.breaksOff(at: seconds), in: Theme.warning) }
+                    if result.originalIsDamaged { message(Words.damagedPicture, in: Theme.warning) }
                 }
             }
         }

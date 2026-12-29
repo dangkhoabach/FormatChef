@@ -112,6 +112,17 @@ public struct MediaTools: Sendable {
         return frames
     }
 
+    /// Whether part of a JPEG or PNG is missing or was written over. macOS makes up for it with grey and says nothing, so ffmpeg reads it
+    /// as well and is told to give up at the first mistake. Other kinds macOS either refuses or leaves empty, which `ImageConverter` sees.
+    func isDamaged(_ picture: URL, format: String) async -> Bool {
+        let readers = ["JPEG": "jpeg_pipe", "PNG": "png_pipe"]
+        guard let reader = readers[format], arePresent else { return false }
+        let arguments = ["-nostdin", "-v", "error", "-xerror", "-err_detect", "explode+crccheck+bitstream+buffer", "-protocol_whitelist", "file,pipe,fd", "-f", reader, "-i", picture.path, "-map", "0:v", "-f", "null", "-"]
+        guard let exit = try? await ToolProcess(ffmpeg, arguments: arguments).run(), !exit.succeeded, !Task.isCancelled else { return false }
+        // A kind it can't read is no proof of anything.
+        return !exit.errorLines.contains { $0.contains(/not (yet )?(supported|implemented)|unsupported|cannot determine format/.ignoresCase()) }
+    }
+
     private func output(_ tool: URL, _ arguments: [String]) async throws -> [String] {
         let lines = Lines()
         let exit = try await ToolProcess(tool, arguments: arguments) { lines.append($0) }.run()

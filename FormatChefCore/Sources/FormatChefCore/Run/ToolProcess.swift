@@ -26,12 +26,16 @@ public final class ToolProcess: @unchecked Sendable {
     private var status: Int32?
     private var openPipes = 2
     private var isPaused = false
+    /// Lets a paused process go for a moment now and then.
+    private var breaths: DispatchSourceTimer?
+    private let breathInterval: Double
     private var exit: Exit?
     private var waiter: CheckedContinuation<Exit, Never>?
 
     /// `onLine` gets each line of stdout, on a queue of its own.
-    public init(_ tool: URL, arguments: [String], directory: URL? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) {
+    public init(_ tool: URL, arguments: [String], directory: URL? = nil, breathInterval: Double = 20, onLine: @escaping @Sendable (String) -> Void = { _ in }) {
         self.onLine = onLine
+        self.breathInterval = breathInterval
         process.executableURL = tool
         process.arguments = arguments
         process.currentDirectoryURL = directory
@@ -69,27 +73,52 @@ public final class ToolProcess: @unchecked Sendable {
     }
 
     /// Before it runs, too: it stops as soon as it has started.
+    ///
+    /// The encoder of the Mac runs outside ffmpeg. When ffmpeg doesn't answer it for about a minute, it drops the frames it was
+    /// working on, and ffmpeg takes the film for complete: it is let go for a moment every so often, long before that.
     public func pause() {
-        lock.withLock { isPaused = true }
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now() + breathInterval, repeating: breathInterval, leeway: .seconds(1))
+        timer.setEventHandler { [weak self] in self?.breathe() }
+        lock.withLock {
+            isPaused = true
+            breaths?.cancel()
+            breaths = timer
+        }
+        timer.activate()
         signal(SIGSTOP)
     }
 
     public func resume() {
-        lock.withLock { isPaused = false }
+        endPause()
         signal(SIGCONT)
     }
 
     /// Asks it to end. A paused process has to be woken to hear it.
     public func stop() {
+        endPause()
         signal(SIGTERM)
         signal(SIGCONT)
     }
 
-    private func signal(_ number: Int32) {
+    private func endPause() {
+        lock.withLock {
+            isPaused = false
+            breaths?.cancel()
+            breaths = nil
+        }
+    }
+
+    private func breathe() {
+        signal(SIGCONT)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.signal(SIGSTOP, onlyIfPaused: true) }
+    }
+
+    private func signal(_ number: Int32, onlyIfPaused: Bool = false) {
         lock.lock()
         defer { lock.unlock() }
         // Once it has ended, its number may belong to another process.
-        guard status == nil, process.isRunning else { return }
+        guard status == nil, process.isRunning, isPaused || !onlyIfPaused else { return }
         kill(process.processIdentifier, number)
     }
 
@@ -115,6 +144,8 @@ public final class ToolProcess: @unchecked Sendable {
     private func ended(_ code: Int32) {
         lock.lock()
         status = code
+        breaths?.cancel()
+        breaths = nil
         lock.unlock()
         finishIfDone()
     }

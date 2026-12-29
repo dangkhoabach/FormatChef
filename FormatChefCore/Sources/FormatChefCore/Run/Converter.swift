@@ -73,13 +73,16 @@ public struct ConversionResult: Hashable, Sendable {
     public var size: PixelSize?
     /// How far the original could be read, in seconds, when it is damaged and breaks off before its end.
     public var breaksOffAt: Double?
+    /// Part of the original picture is missing or was written over, and so it is in the new file.
+    public var originalIsDamaged: Bool
 
-    public init(file: URL, bytes: Int64, seconds: Double, size: PixelSize? = nil, breaksOffAt: Double? = nil) {
+    public init(file: URL, bytes: Int64, seconds: Double, size: PixelSize? = nil, breaksOffAt: Double? = nil, originalIsDamaged: Bool = false) {
         self.file = file
         self.bytes = bytes
         self.seconds = seconds
         self.size = size
         self.breaksOffAt = breaksOffAt
+        self.originalIsDamaged = originalIsDamaged
     }
 }
 
@@ -156,9 +159,11 @@ public final class Converter: @unchecked Sendable {
     private var sourcesAreThere: Bool { request.sources.allSatisfy { FileManager.default.fileExists(atPath: $0.path) } }
 
     private func convert(in folder: URL, at temporary: URL, since started: Date) async throws -> ConversionResult {
-        var size: PixelSize?, breaksOffAt: Double?
+        var size: PixelSize?, breaksOffAt: Double?, isDamaged = false
         if request.settings.format.family == .image {
+            async let damaged = tools.isDamaged(request.source, format: request.info.formatName)
             size = try await convertPicture(to: temporary)
+            isDamaged = await damaged
             // Written by a program, not by macOS itself, and useless when that can't show it.
             if request.settings.format == .jxl, ImageConverter.inspect(temporary)?.imageSize == nil { throw ConversionFailure.encoder(message: "") }
         } else {
@@ -189,7 +194,7 @@ public final class Converter: @unchecked Sendable {
         if Task.isCancelled { throw ConversionFailure.cancelled }
         let bytes = Self.fileSize(temporary)
         let file = try OutputPlacement.place(temporary, base: request.baseName(size: size), fileExtension: request.settings.format.fileExtension, folder: folder)
-        return ConversionResult(file: file, bytes: bytes, seconds: Date().timeIntervalSince(started), size: size, breaksOffAt: breaksOffAt)
+        return ConversionResult(file: file, bytes: bytes, seconds: Date().timeIntervalSince(started), size: size, breaksOffAt: breaksOffAt, originalIsDamaged: isDamaged)
     }
 
     /// ffmpeg converts what it can of a damaged file and calls that a success. Both have to be there: something it

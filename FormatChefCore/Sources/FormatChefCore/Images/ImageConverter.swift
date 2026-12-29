@@ -73,6 +73,8 @@ public enum ImageConverter {
         let isUpright = (CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any])?[kCGImagePropertyOrientation] as? UInt32 ?? 1 == 1
         let takesPixels = settings.lossless == true && isUpright && wanted == size
         guard var image = takesPixels ? CGImageSourceCreateImageAtIndex(source, index, nil) : CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { throw ConversionFailure.unreadable }
+        // Of a damaged HEIC macOS gives a picture without anything in it, and says so only here.
+        guard image.dataProvider?.data != nil else { throw ConversionFailure.unreadable }
         if let crop {
             let room = PixelSize(image.width, image.height), size = crop.size(in: room)
             let corner = CGPoint(x: (crop.x * Double(room.width)).rounded(), y: (crop.y * Double(room.height)).rounded())
