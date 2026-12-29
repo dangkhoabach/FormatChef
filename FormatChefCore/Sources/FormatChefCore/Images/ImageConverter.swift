@@ -21,8 +21,11 @@ public enum ImageConverter {
     /// Upright, as it is shown.
     private static func size(of source: CGImageSource) -> PixelSize? {
         let index = CGImageSourceGetPrimaryImageIndex(source)
-        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
+        return (CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]).flatMap(size)
+    }
+
+    static func size(_ properties: [CFString: Any]) -> PixelSize? {
+        guard let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
               width > 0, height > 0 else { return nil }
         let isSideways = (properties[kCGImagePropertyOrientation] as? UInt32 ?? 1) >= 5
         return isSideways ? PixelSize(height, width) : PixelSize(width, height)

@@ -107,10 +107,12 @@ public struct ConversionSettings: Hashable, Codable, Sendable {
     public var speed: Double?
     /// More arguments for ffmpeg, as they were typed; `ExtraArguments` reads them.
     public var ffmpegArguments: String?
+    /// Takes pictures out of a film, each a file of its own; for the formats of pictures only.
+    public var frames: FrameSettings?
 
     public init(
         format: OutputFormat, video: VideoSettings = VideoSettings(codec: .h264), audio: AudioSettings = AudioSettings(),
-        animation: AnimationSettings = AnimationSettings(), image: ImageSettings = ImageSettings(), speed: Double? = nil, ffmpegArguments: String? = nil
+        animation: AnimationSettings = AnimationSettings(), image: ImageSettings = ImageSettings(), speed: Double? = nil, ffmpegArguments: String? = nil, frames: FrameSettings? = nil
     ) {
         self.format = format
         self.video = video
@@ -119,6 +121,7 @@ public struct ConversionSettings: Hashable, Codable, Sendable {
         self.image = image
         self.speed = speed
         self.ffmpegArguments = ffmpegArguments
+        self.frames = frames
         fit()
     }
 
@@ -126,6 +129,17 @@ public struct ConversionSettings: Hashable, Codable, Sendable {
     public mutating func setFormat(_ format: OutputFormat) {
         self.format = format
         fit()
+    }
+
+    /// Whether a file of that kind can become what is asked for.
+    public func accepts(_ info: MediaInfo) -> Bool {
+        if format.family == .image, frames != nil { return info.video != nil && info.pictureCount == nil }
+        // Pictures have to be encoded, and once: there is no film yet to leave as it is or to try sizes on.
+        if info.pictureCount != nil, format.family == .video {
+            if video.codec == .copy { return false }
+            if case .targetSize = video.rate { return false }
+        }
+        return format.accepts(info)
     }
 
     private mutating func fit() {
@@ -252,6 +266,8 @@ public struct FileOptions: Hashable, Codable, Sendable {
     public var subtitles: SubtitleChoice?
     /// The files this one is put together from, in order, itself included; empty for a file by itself.
     public var joined: [JoinedPart]
+    /// The pictures this film is made from.
+    public var sequence: SequenceOptions?
 
     public init(cut: TimeRangeCut? = nil, parts: [TimeRangeCut]? = nil, crop: CropArea? = nil, audio: AudioChoice = .all, subtitles: SubtitleChoice? = nil, joined: [JoinedPart] = []) {
         self.cut = cut

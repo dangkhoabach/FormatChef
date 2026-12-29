@@ -49,7 +49,7 @@ public enum ProbeParser {
             // A file that doesn't say, or says 90000 (a clock, not a rate), is taken as 30.
             frameRate: frameRate > 0 && frameRate <= 1000 ? frameRate : 30,
             bitDepth: bitDepth(stream, pixelFormat: pixelFormat), pixelFormat: pixelFormat,
-            colorTransfer: stream.color_transfer, colorSpace: stream.color_space ?? "unknown",
+            colorTransfer: stream.color_transfer, colorSpace: stream.color_space ?? "unknown", colorRange: stream.color_range,
             isInterlaced: ["tt", "bb", "tb", "bt"].contains(stream.field_order ?? ""),
             hasSquarePixels: isSquare, rotation: rotation, bitRate: stream.bit_rate.flatMap(Int.init)
         )
@@ -118,6 +118,7 @@ public enum ProbeParser {
         var avg_frame_rate: String?
         var color_transfer: String?
         var color_space: String?
+        var color_range: String?
         var field_order: String?
         var bits_per_raw_sample: String?
         var bits_per_sample: Int?

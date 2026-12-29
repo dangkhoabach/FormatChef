@@ -34,6 +34,8 @@ public struct VideoStream: Hashable, Codable, Sendable {
     public var colorTransfer: String?
     /// The matrix the colours are coded with, "unknown" when the file doesn't say; nothing where nobody asked, as in lists saved by older versions.
     public var colorSpace: String?
+    /// "tv" or "pc" for the narrow or the whole range of values; nil when the file doesn't say.
+    public var colorRange: String?
     public var isInterlaced: Bool
     public var hasSquarePixels: Bool
     /// The turn stored in the file, which players apply; 0, 90, 180 or 270.
@@ -42,7 +44,7 @@ public struct VideoStream: Hashable, Codable, Sendable {
 
     public init(
         index: Int = 0, codec: String, size: PixelSize, frameRate: Double = 30, bitDepth: Int = 8, pixelFormat: String = "yuv420p",
-        colorTransfer: String? = nil, colorSpace: String? = nil, isInterlaced: Bool = false, hasSquarePixels: Bool = true, rotation: Int = 0, bitRate: Int? = nil
+        colorTransfer: String? = nil, colorSpace: String? = nil, colorRange: String? = nil, isInterlaced: Bool = false, hasSquarePixels: Bool = true, rotation: Int = 0, bitRate: Int? = nil
     ) {
         self.index = index
         self.codec = codec
@@ -52,6 +54,7 @@ public struct VideoStream: Hashable, Codable, Sendable {
         self.pixelFormat = pixelFormat
         self.colorTransfer = colorTransfer
         self.colorSpace = colorSpace
+        self.colorRange = colorRange
         self.isInterlaced = isInterlaced
         self.hasSquarePixels = hasSquarePixels
         self.rotation = rotation
@@ -127,6 +130,8 @@ public struct MediaInfo: Hashable, Codable, Sendable {
     public var imageSize: PixelSize?
     /// A JPEG XL that a JPEG was packed into: that very file can be had back.
     public var holdsJPEG: Bool?
+    /// Of a film that is still to be made from pictures.
+    public var pictureCount: Int?
 
     public init(
         kind: MediaKind, formatName: String = "", fileSize: Int64 = 0, duration: Double? = nil, startTime: Double = 0,
@@ -151,6 +156,17 @@ extension MediaInfo {
     /// Whether the JPEG this JPEG XL was made from can be had back: only when nothing about it is to change.
     public func canGiveJPEGBack(_ settings: ConversionSettings, crop: CropArea?) -> Bool {
         holdsJPEG == true && settings.format == .jpeg && settings.image.resize == .original && crop == nil && settings.image.keepsMetadata
+    }
+
+    /// What many pictures are as a film, before it is made.
+    public static func sequence(_ options: SequenceOptions) -> MediaInfo {
+        let pictures = options.pictures, settings = options.settings
+        var info = MediaInfo(
+            kind: .video, fileSize: settings.usesRaw ? pictures.rawBytes : pictures.bytes, duration: settings.duration(pictures.count),
+            video: VideoStream(codec: "rawvideo", size: options.frameSize, frameRate: settings.picturesPerSecond(pictures.count), pixelFormat: "bgra")
+        )
+        info.pictureCount = pictures.count
+        return info
     }
 
     /// What several files are as one: as long as all of them, with the picture and the sound of the first.

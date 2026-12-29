@@ -29,7 +29,7 @@ final class PresetStore {
 
     /// Built-in ones first, of the kinds that fit the file.
     func fitting(_ info: MediaInfo) -> [Preset] {
-        (Preset.builtIn + own).filter { $0.settings.format.accepts(info) }
+        (Preset.builtIn + own).filter { $0.settings.accepts(info) }
     }
 
     @discardableResult

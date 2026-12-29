@@ -104,7 +104,7 @@ public final class ConversionJob: Identifiable {
     public var fits: Bool {
         // Files that differ can't go into one as they are, and neither can parts that start anywhere.
         if isJoined || options.parts != nil, settings.format.family == .video, settings.video.codec == .copy { return false }
-        return info.map(settings.format.accepts) ?? false
+        return info.map(settings.accepts) ?? false
     }
 
     /// Encoding a picture that moves keeps the whole encoder busy: two at once take as long as one after the other.
@@ -412,7 +412,7 @@ public final class ConversionQueue {
 
     public func apply(_ preset: Preset, to ids: Set<UUID>) {
         for job in jobs where ids.contains(job.id) && job.isEditable {
-            guard let info = job.info, preset.settings.format.accepts(info) else { continue }
+            guard let info = job.info, preset.settings.accepts(info) else { continue }
             job.presetID = preset.id
             job.settings = preset.settings
             renew(job)

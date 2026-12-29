@@ -8,14 +8,14 @@ struct ProbeTests {
     @Test func aPortraitPhoneVideo() throws {
         let info = try parse(#"""
         {"streams":[
-          {"index":0,"codec_name":"hevc","codec_type":"video","width":1920,"height":1080,"pix_fmt":"yuv420p10le","r_frame_rate":"60/1","avg_frame_rate":"36000/1201","color_transfer":"arib-std-b67","field_order":"progressive","bits_per_raw_sample":"10","disposition":{"attached_pic":0},"side_data_list":[{"side_data_type":"DOVI configuration record"},{"side_data_type":"Display Matrix","rotation":-90}]},
+          {"index":0,"codec_name":"hevc","codec_type":"video","width":1920,"height":1080,"pix_fmt":"yuv420p10le","r_frame_rate":"60/1","avg_frame_rate":"36000/1201","color_transfer":"arib-std-b67","color_range":"tv","field_order":"progressive","bits_per_raw_sample":"10","disposition":{"attached_pic":0},"side_data_list":[{"side_data_type":"DOVI configuration record"},{"side_data_type":"Display Matrix","rotation":-90}]},
           {"index":1,"codec_name":"aac","codec_type":"audio","sample_rate":"44100","channels":2,"bit_rate":"128000","tags":{"language":"und"}},
           {"index":2,"codec_type":"data","codec_tag_string":"mebx"}],
          "format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2","duration":"12.5","size":"1000","start_time":"0.000000"}}
         """#)
         let video = try #require(info.video)
         #expect(video.size == PixelSize(1080, 1920) && video.rotation == 90 && video.isHDR && video.bitDepth == 10)
-        #expect(abs(video.frameRate - 29.975) < 0.01)
+        #expect(abs(video.frameRate - 29.975) < 0.01 && video.colorRange == "tv")
         #expect(info.kind == .video && info.duration == 12.5 && info.formatName == "MOV")
         #expect(info.audio == [AudioStream(index: 1, codec: "aac", sampleRate: 44_100, bitRate: 128_000)])
     }
