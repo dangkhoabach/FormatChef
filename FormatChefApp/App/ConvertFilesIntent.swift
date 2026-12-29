@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// The action in the Shortcuts app. It runs in FormatChef, which macOS opens first when it isn't running, and shows in its list.
 struct ConvertFilesIntent: AppIntent {
     static let title: LocalizedStringResource = "Convert Files"
-    static let description = IntentDescription("Converts videos, sound and pictures with a preset of FormatChef and hands on the new files.")
+    static let description = IntentDescription("Converts videos, sound and pictures with a preset of FormatChef and hands on the new files. Pictures taken out of a video come one by one.")
 
     @Parameter(title: "Files", supportedTypeIdentifiers: ["public.audiovisual-content", "public.audio", "public.image"])
     var files: [IntentFile]
@@ -74,12 +74,16 @@ struct PresetQuery: EntityStringQuery {
 
 enum IntentFailure: Error, CustomLocalizedStringResourceConvertible {
     case presetIsGone
+    case presetMakesNoFilm
+    case noPictures
     /// In the words of the list.
     case file(name: String, reason: String)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .presetIsGone: "This preset is no longer in FormatChef. Choose another one."
+        case .presetMakesNoFilm: "This preset can't make a video from pictures. Choose another one."
+        case .noPictures: "There is no picture here that can be read."
         case .file(let name, let reason): "\(name): \(reason)"
         }
     }

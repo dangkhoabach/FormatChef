@@ -524,7 +524,7 @@ private struct Command {
             graph.append("\(isJoined ? "[picture]" : "[0:\(video.index)]")\((filters + ["split"]).joined(separator: ","))[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
         } else {
             // WebP has no label for its colours: they are always BT.601.
-            mapPicture(video.index, filters + (format == .apng ? ["scale", "format=rgb24", "setparams=color_trc=iec61966-2-1"] : [ColorRules.webP]))
+            mapPicture(video.index, filters + (format == .apng ? ["scale", "format=\(video.hasAlpha ? "rgba" : "rgb24")", "setparams=color_trc=iec61966-2-1"] : [ColorRules.webP]))
             output += animationEncoder
         }
         output += endless

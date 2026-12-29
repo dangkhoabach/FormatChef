@@ -46,7 +46,7 @@ final class FrameFeeder: @unchecked Sendable {
     /// The decoder for JPEG is done with four at a time; what the processor reads itself gains from two more. Two cores stay free for the rest of the Mac.
     private static func threads(_ files: [URL], _ shape: FrameShape, developsRaw: Bool) -> Int {
         guard !developsRaw else { return 1 }
-        let jpegs = files.count { ["jpg", "jpeg"].contains($0.pathExtension.lowercased()) }
+        let jpegs = JPEGReader.isThere ? files.count { ["jpg", "jpeg"].contains($0.pathExtension.lowercased()) } : 0
         // Frames larger than 4K take so much room that fewer have to do.
         let room = 400_000_000 / (shape.size.pixels * 4 + shape.bytes)
         return min(jpegs * 2 > files.count ? 4 : 6, max(2, min(room, ProcessInfo.processInfo.activeProcessorCount - 2)), max(1, files.count))

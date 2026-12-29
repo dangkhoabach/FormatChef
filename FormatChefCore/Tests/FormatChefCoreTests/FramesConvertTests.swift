@@ -149,7 +149,7 @@ struct FramesConvertTests {
     }
 
     /// Plain colours look the same in the picture as in the film, whether or not the film says how they are coded.
-    @Test(arguments: ["bt709", "unknown", "smpte170m", "unknown, small"], [["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-q:v", "80"], ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-q:v", "80", "-tag:v", "hvc1"], ["-c:v", "prores_ks", "-profile:v", "3"]])
+    @Test(arguments: ["bt709", "unknown", "smpte170m", "unknown, small"], [["-c:v", "h264_videotoolbox", "-allow_sw", "1"], ["-c:v", "hevc_videotoolbox", "-allow_sw", "1", "-tag:v", "hvc1"], ["-c:v", "prores_ks", "-profile:v", "3"]])
     func coloursStayTheSame(space: String, codec: [String]) async throws {
         let colors: [[Double]] = [[255, 255, 255], [0, 0, 0], [128, 128, 128], [200, 40, 40], [40, 180, 40], [40, 40, 200], [210, 200, 40], [40, 190, 200], [190, 50, 180], [230, 180, 150], [90, 60, 40], [20, 60, 90]]
         // Without a word about it, a film in HD is BT.709 and a smaller one BT.601.
@@ -162,7 +162,7 @@ struct FramesConvertTests {
             }
         }, UTType.png.identifier), "patches.png")
         let label = space.hasPrefix("unknown") ? "setparams=colorspace=unknown:color_primaries=unknown:color_trc=unknown" : "setparams=colorspace=\(space):color_primaries=bt709:color_trc=bt709"
-        let made = try await ToolProcess(tools.ffmpeg, arguments: ["-nostdin", "-v", "error", "-loop", "1", "-i", folder.file("patches.png").path, "-frames:v", "10", "-vf", "scale=out_color_matrix=\(matrix):out_range=tv:flags=accurate_rnd,format=\(codec[1] == "prores_ks" ? "yuv422p10le" : "nv12"),\(label)"] + codec + [film.path]).run()
+        let made = try await ToolProcess(tools.ffmpeg, arguments: ["-nostdin", "-v", "error", "-loop", "1", "-i", folder.file("patches.png").path, "-frames:v", "10", "-vf", "scale=out_color_matrix=\(matrix):out_range=tv:flags=accurate_rnd,format=\(codec[1] == "prores_ks" ? "yuv422p10le" : "nv12"),\(label)"] + codec + (codec[1] == "prores_ks" ? [] : EncoderChip.current == .appleSilicon ? ["-q:v", "80"] : ["-b:v", "20M"]) + [film.path]).run()
         #expect(made.succeeded, "\(made.errorLines)")
         let found = try await tools.inspect(film).video?.colorSpace
         try #require(found == (isSmall ? "unknown" : space), "\(found ?? "")")

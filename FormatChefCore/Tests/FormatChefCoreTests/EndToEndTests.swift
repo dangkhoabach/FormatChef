@@ -108,7 +108,7 @@ struct EndToEndTests {
         // Something moves at the top, or WebP would keep a single picture.
         let exit = try await ToolProcess(tools.ffmpeg, arguments: [
             "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=0xc93c27:size=\(size):rate=10:duration=1,format=gbrp[red];testsrc2=size=160x90:rate=10:duration=1,format=gbrp[top];[red][top]overlay=format=gbrp",
-            "-vf", "scale=out_color_matrix=\(matrix):out_range=tv,format=yuv420p,setparams=\(label)", "-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "4M", file.path,
+            "-vf", "scale=out_color_matrix=\(matrix):out_range=tv:flags=accurate_rnd,format=yuv420p,setparams=\(label)", "-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "4M", file.path,
         ]).run()
         try #require(exit.succeeded, "\(exit.errorLines)")
     }

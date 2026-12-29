@@ -243,6 +243,7 @@ struct RenderTests {
 
         let controller = QueueController.shared, queue = controller.queue
         try await draw("presets-frames", BuiltInPresetsPage(group: .frames).themed(), NSSize(width: 1000, height: 420))
+        try await draw("presets-animation", BuiltInPresetsPage(group: .animation).themed(), NSSize(width: 1000, height: 300))
         controller.add(["Morning", "Noon", "Night"].map { folder.file("\($0).jpg") })
         try await until { queue.jobs.count == 3 && queue.jobs.allSatisfy { $0.state == .ready } }
         controller.selection = Set(queue.jobs.map(\.id))
@@ -268,6 +269,8 @@ struct RenderTests {
         try await inspector("sequence", film.id, height: 1240)
         queue.changeOptions(film.id) { $0.sequence?.settings.speed = .secondsPerPicture(2); $0.sequence?.settings.fillsFrame = true; $0.sequence?.settings.usesRaw = true; $0.audio = .replace(folder.file("Song.m4a")) }
         try await inspector("sequence-slow", film.id, height: 1300)
+        queue.apply(Preset.builtIn("transparent")!, to: [film.id])
+        try await inspector("sequence-transparent", film.id, height: 1300)
         queue.apply(Preset.builtIn("gif")!, to: [film.id])
         queue.changeOptions(film.id) { $0.sequence?.settings.speed = .length(1); $0.sequence?.settings.shape = .square; $0.sequence?.settings.usesRaw = false }
         try await inspector("sequence-gif", film.id, height: 1000)

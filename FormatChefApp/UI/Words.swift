@@ -199,13 +199,13 @@ enum Words {
 
     // MARK: - What it becomes
 
-    static func codec(_ codec: VideoCodec) -> String {
+    static func codec(_ codec: VideoCodec, keepsTransparency: Bool = false) -> String {
         switch codec {
         case .h264: "H.264"
         case .hevc: "HEVC"
         case .av1: "AV1"
         case .vp9: "VP9"
-        case .proRes: "ProRes 422"
+        case .proRes: keepsTransparency ? "ProRes 4444" : "ProRes 422"
         case .copy: String(localized: "As it is", bundle: AppLocale.bundle, locale: locale)
         }
     }
@@ -215,7 +215,7 @@ enum Words {
         switch settings.format.family {
         case .video:
             if settings.video.codec == .copy { return settings.format.name + " · " + String(localized: "nothing encoded", bundle: AppLocale.bundle, locale: locale) }
-            var parts = [settings.format.name, codec(settings.video.codec)]
+            var parts = [settings.format.name, codec(settings.video.codec, keepsTransparency: settings.video.keepsTransparency == true)]
             if let side = settings.video.maxShortSide { parts.append("\(side)p") }
             parts.append(settings.format == .webm ? "Opus" : settings.video.codec == .proRes ? "PCM" : "AAC")
             return (parts + [loudness(settings), speed(settings), own(settings)].compactMap { $0 }).joined(separator: " · ")
@@ -382,6 +382,7 @@ extension Preset {
         case "smallest": "arrow.down.to.line"
         case "older-devices": "tv"
         case "editing": "film"
+        case "transparent": "checkerboard.rectangle"
         case "jpeg-xl-lossless": "archivebox"
         case "web", "web-image": "globe"
         case "container-only": "shippingbox"

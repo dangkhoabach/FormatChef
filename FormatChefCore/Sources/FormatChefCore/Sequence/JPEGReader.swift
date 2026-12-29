@@ -5,6 +5,7 @@ import VideoToolbox
 
 /// Reads the plain kind of JPEG, the one cameras write, with the Mac's own decoder, and makes a frame of video of it without the way
 /// through red, green and blue. Several times as fast as ImageIO, and it refuses files that are damaged. One for each thread.
+/// Only on Apple silicon: the decoder for Intel takes damaged files without a word, and leaves the colours of Display P3 as they are.
 final class JPEGReader {
     enum Outcome {
         case drawn
@@ -61,6 +62,8 @@ final class JPEGReader {
         }
     }
 
+    static let isThere = EncoderChip.current == .appleSilicon
+
     private let transfer: VTPixelTransferSession
     private var session: VTDecompressionSession?
     private var format: CMVideoFormatDescription?
@@ -78,6 +81,7 @@ final class JPEGReader {
     }
 
     init?() {
+        guard Self.isThere else { return nil }
         var transfer: VTPixelTransferSession?
         guard VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer) == 0, let transfer else { return nil }
         for (key, value) in [

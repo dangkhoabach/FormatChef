@@ -37,9 +37,18 @@ else to install, and nothing leaves your Mac.
   same loudness: −14, −16 or −23 LUFS.
 - **Subtitles.** Add SRT, ASS or VTT as a track, or draw it onto the picture. Old encodings of
   Vietnamese are recognised.
-- **Moving and still pictures.** Parts of a video as GIF or animated WebP. Pictures in batches to
-  JPEG, PNG, HEIC, AVIF, WebP, JPEG XL and TIFF, resized, with or without the camera and place in
+- **Moving and still pictures.** Parts of a video as GIF, animated WebP or APNG. Pictures in batches
+  to JPEG, PNG, HEIC, AVIF, WebP, JPEG XL and TIFF, resized, with or without the camera and place in
   them.
+- **Pictures to a video.** A folder of pictures becomes one film: a time-lapse, rendered frames, a
+  slide show. Any kind macOS can open, RAW too, mixed sizes and shapes, by name or by the date taken.
+  Say how many pictures a second, how long each one stays, or how long the film should be. None is left
+  out: missing numbers are listed, a damaged picture is named, and the frames of the new film are
+  counted. Transparency stays in GIF, animated WebP, APNG and ProRes 4444.
+- **A video to pictures.** Every frame, one in so many, so many a second, the key frames, one for each
+  scene, or the one at a moment, as PNG, JPEG, TIFF or WebP in a folder of their own. How many there
+  will be and how much room they take is shown first, and more than 5,000 are only written once you
+  agree.
 - **JPEG XL without loss.** A JPEG is packed about a fifth smaller, and FormatChef can give the very
   same file back, byte for byte; it checks that before it says it is done.
 - **Names your way.** Name new files after the original, the date, the size, the codec, the preset or
@@ -53,7 +62,7 @@ else to install, and nothing leaves your Mac.
   the list again the next time.
 - **By itself.** Watch folders, such as the one your screen recordings go to, and what comes in is
   converted with the preset you chose. In Finder there is a Quick Action, and in the Shortcuts app
-  the action Convert Files.
+  there are the actions Convert Files and Make Video from Pictures.
 
 Originals are never changed, moved or deleted, and a file that is already there is never replaced:
 the new one gets a number. A damaged original is converted as far as it can be read, and the list
@@ -107,16 +116,22 @@ Applications.
 - A conversion that is stopped, or cut off by quitting, starts over from the beginning.
 - Joined files, and parts put together, are always encoded again. Joined files get the picture size
   of the first.
+- Films from pictures are in ordinary colour, also when the pictures are HDR, and so are pictures taken
+  out of an HDR film. Edits kept in a file beside a picture (`.aae`, `.xmp`) are not applied.
+- A film from pictures can't be made to fit under a size, and pictures can't be taken out of joined
+  files. WebP pictures are slow to write.
 - JPEG XL opens on macOS 14 and later, and not in every browser and app elsewhere.
-- Folders are watched while FormatChef runs, not the folders inside them.
+- Folders are watched while FormatChef runs, not the folders inside them. Pictures that come into one
+  are converted one by one, not made into a film.
 
 ## How it works
 
 - **`FormatChefCore`** (Swift package, no AppKit): reads what a file is, plans the ffmpeg command
   from it and the settings, runs it, watches its progress, finds the picture size for a target,
-  places the new file, and keeps the queue. It is tested headless, whole conversions included.
+  hands the pictures of a film to ffmpeg one by one, places the new file, and keeps the queue. It is
+  tested headless, whole conversions included.
 - **`FormatChefApp`** (SwiftUI and AppKit): the window, the menu bar panel, watched folders, the
-  Shortcuts action, settings and updates.
+  Shortcuts actions, settings and updates.
 - **`FormatChefAction`**: Finder's Quick Action, which only hands the files to the app.
 - **ffmpeg and ffprobe** are separate programs inside the app, built from pinned sources by
   [`scripts/build-ffmpeg.sh`](scripts/build-ffmpeg.sh) without GPL or nonfree parts. Still pictures

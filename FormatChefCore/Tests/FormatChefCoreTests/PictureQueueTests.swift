@@ -75,6 +75,30 @@ struct PictureQueueTests {
         try await until { listCount == 0 }
     }
 
+    /// From Shortcuts nobody presses Convert, and everything is said beforehand.
+    @Test func aFilmCanStartByItselfWithSettingsOfItsOwn() async throws {
+        try draw(6)
+        try FileManager.default.createDirectory(at: folder.file("out"), withIntermediateDirectories: true)
+        var settings = SequenceSettings()
+        settings.speed = .picturesPerSecond(12)
+        let order = [4, 1, 6, 2]
+        let job = try #require(queue.makeFilm(
+            from: order.map { folder.file("Harbour/IMG_\($0).jpg") }, preset: Preset.builtIn("smaller"), settings: settings, keepsOrder: true, folder: folder.file("out"), origin: .shortcut))
+        await queue.whenRead(job)
+        #expect(job.presetID == "smaller" && queue.isWorking && queue.unfinished.isEmpty)
+        try await until { !queue.isWorking }
+        let film = try #require(result(job), "\(job.state)")
+        #expect(film.file.path == folder.file("out/IMG.mp4").path && job.info?.video?.frameRate == 12)
+        // Held to thirty frames a second, each picture two or three times.
+        let numbers = try await Film.numbers(film.file, PixelSize(96, 64))
+        #expect(numbers.reduce(into: [Int]()) { if $0.last != $1 { $0.append($1) } } == order && numbers.count == 10)
+
+        // A preset that was asked for is never replaced by another.
+        let misfit = try #require(queue.makeFilm(from: [folder.file("Harbour")], preset: Preset.builtIn("under-10-mb"), origin: .shortcut))
+        await queue.whenRead(misfit)
+        #expect(misfit.presetID == "under-10-mb" && misfit.state == .ready && !misfit.fits && !queue.isWorking)
+    }
+
     @Test func fewerThanTwoPicturesAreNoFilm() async throws {
         try draw(1, in: "One")
         try folder.write(Data("no".utf8), "None/notes.txt")

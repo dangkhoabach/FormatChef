@@ -292,24 +292,30 @@ public final class ConversionQueue {
     }
 
     /// One film from all pictures in those folders, or from those files. It is in the list at once, and says how many there are as soon as they are counted.
+    /// `keepsOrder`: they follow each other as they were chosen, not by their names.
     @discardableResult
-    public func makeFilm(from chosen: [URL], inPlaceOf ids: Set<UUID> = []) -> ConversionJob? {
+    public func makeFilm(
+        from chosen: [URL], inPlaceOf ids: Set<UUID> = [], preset: Preset? = nil, settings: SequenceSettings = SequenceSettings(), keepsOrder: Bool = false, folder: URL? = nil,
+        origin: ConversionJob.Origin = .user
+    ) -> ConversionJob? {
         guard let first = chosen.first else { return nil }
-        let job = ConversionJob(source: first.standardizedFileURL, preset: presets[.video] ?? .initial(for: .video), isSequence: true)
+        let job = ConversionJob(source: first.standardizedFileURL, preset: preset ?? presets[.video] ?? .initial(for: .video), origin: origin, folder: folder, isSequence: true)
         job.chosen = chosen
         jobs.insert(job, at: jobs.firstIndex { ids.contains($0.id) } ?? jobs.count)
-        lookThrough(job, chosen, inPlaceOf: ids)
+        lookThrough(job, chosen, inPlaceOf: ids, preset: preset, settings: settings, keepsOrder: keepsOrder)
         return job
     }
 
     /// Until it is known which pictures a film is made from, or that there are none.
     public func whenRead(_ job: ConversionJob) async { await job.task?.value }
 
-    private func lookThrough(_ job: ConversionJob, _ chosen: [URL], inPlaceOf ids: Set<UUID>) {
+    private func lookThrough(
+        _ job: ConversionJob, _ chosen: [URL], inPlaceOf ids: Set<UUID> = [], preset: Preset? = nil, settings: SequenceSettings = SequenceSettings(), keepsOrder: Bool = false
+    ) {
         let lists = lists
         job.task = Task {
             defer { job.task = nil }
-            let listing = await Task.detached(priority: .userInitiated) { SequenceScanner.list(chosen) }.value
+            let listing = await Task.detached(priority: .userInitiated) { SequenceScanner.list(chosen, keepsOrder: keepsOrder) }.value
             guard !Task.isCancelled else { return }
             job.source = listing.source
             job.found = (listing.name, listing.count)
@@ -322,15 +328,14 @@ public final class ConversionQueue {
                 return
             }
             guard let pictures else { return job.state = .unusable(.tooFewPictures(0)) }
-            put(SequenceOptions(pictures: pictures), into: job)
+            put(SequenceOptions(pictures: pictures, settings: settings), into: job)
             job.chosen = nil
             if !job.hasSettings {
-                give(presets[.video] ?? .initial(for: .video), to: job)
-                if !job.fits { give(.initial(for: .video), to: job) }
+                give(preset ?? presets[.video] ?? .initial(for: .video), to: job)
+                if preset == nil, !job.fits { give(.initial(for: .video), to: job) }
                 job.hasSettings = true
             }
-            job.state = .ready
-            estimateNext()
+            makeReady(job)
         }
     }
 
@@ -412,17 +417,22 @@ public final class ConversionQueue {
                 job.settings = preset.settings
                 job.hasSettings = true
             }
-            job.state = .ready
             if job.origin == .watchedFolder, !job.fits { return remove([job.id]) }
-            if job.origin != .user, job.canStart, !isShuttingDown {
-                // What was paused stays paused, and this waits with it.
-                enqueue([job.id])
-                onStartedByItself?()
-            } else {
-                estimateNext()
-            }
+            makeReady(job)
         case .failure(let failure):
             job.state = .unusable(failure)
+        }
+    }
+
+    /// What nobody opened the window for starts by itself.
+    private func makeReady(_ job: ConversionJob) {
+        job.state = .ready
+        if job.origin != .user, job.canStart, !isShuttingDown {
+            // What was paused stays paused, and this waits with it.
+            enqueue([job.id])
+            onStartedByItself?()
+        } else {
+            estimateNext()
         }
     }
 
@@ -612,7 +622,7 @@ public final class ConversionQueue {
         for (job, saved) in zip(restored, saved) {
             guard let chosen = saved.chosen else { continue }
             job.chosen = chosen
-            lookThrough(job, chosen, inPlaceOf: [])
+            lookThrough(job, chosen)
         }
         estimateNext()
     }

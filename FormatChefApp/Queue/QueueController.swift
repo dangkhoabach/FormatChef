@@ -83,14 +83,29 @@ final class QueueController {
         return queue.add(files, preset: preset, folder: folder, origin: origin)
     }
 
-    /// Converts the files and gives the new ones, in the same order. For Shortcuts, which takes them from there: they leave the list again.
+    /// Converts the files and gives the new ones, in the same order; of pictures taken out of a film, each of them. For Shortcuts, which takes them from there.
     func results(of files: [URL], preset: Preset?, in folder: URL) async throws -> [URL] {
-        let jobs = convert(files, preset: preset, folder: folder, origin: .shortcut)
-        defer { remove(Set(jobs.map(\.id))) }
-        while jobs.contains(where: { !$0.hasEnded }) { try await Task.sleep(for: .milliseconds(200)) }
-        return try jobs.map { job in
+        try await results(of: convert(files, preset: preset, folder: folder, origin: .shortcut))
+    }
+
+    /// The one film made from the pictures, which follow each other as they stand there unless the settings say otherwise.
+    func film(from pictures: [URL], preset: Preset?, settings: SequenceSettings, in folder: URL) async throws -> URL {
+        useSettings()
+        guard let film = queue.makeFilm(from: pictures, preset: preset, settings: settings, keepsOrder: true, folder: folder, origin: .shortcut) else { throw IntentFailure.noPictures }
+        return try await results(of: [film])[0]
+    }
+
+    /// Waits for them, and takes them off the list again.
+    private func results(of jobs: [ConversionJob]) async throws -> [URL] {
+        let ids = Set(jobs.map(\.id))
+        defer { remove(ids) }
+        // One taken off the list while it was still being read never ends.
+        while queue.jobs.contains(where: { ids.contains($0.id) && !$0.hasEnded }) { try await Task.sleep(for: .milliseconds(200)) }
+        return try jobs.flatMap { job in
             switch job.state {
-            case .done(let result): return result.file
+            case .done(let result) where result.pictureCount != nil:
+                return try FileManager.default.contentsOfDirectory(at: result.file, includingPropertiesForKeys: nil).sorted { $0.path < $1.path }
+            case .done(let result): return [result.file]
             case .failed(let failure), .unusable(let failure): throw IntentFailure.file(name: job.name, reason: Words.reason(failure))
             case .ready where job.needsConfirmation: throw IntentFailure.file(name: job.name, reason: Words.tooMany(job))
             case .ready: throw IntentFailure.file(name: job.name, reason: Words.misfit(job))

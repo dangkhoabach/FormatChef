@@ -943,6 +943,27 @@
       },
       "extractionState": "manual"
     },
+    "APNG": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APNG"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "As they come": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Như thứ tự nhận được"
+          }
+        }
+      }
+    },
     "AVIF": {
       "localizations": {
         "vi": {
@@ -1566,12 +1587,12 @@
         }
       }
     },
-    "Converts videos, sound and pictures with a preset of FormatChef and hands on the new files.": {
+    "Converts videos, sound and pictures with a preset of FormatChef and hands on the new files. Pictures taken out of a video come one by one.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chuyển đổi phim, âm thanh và ảnh bằng một preset của FormatChef rồi đưa tệp mới cho bước sau."
+            "value": "Chuyển đổi phim, âm thanh và ảnh bằng một preset của FormatChef rồi đưa tệp mới cho bước sau. Ảnh lấy từ video được đưa ra từng tệp."
           }
         }
       }
@@ -2199,6 +2220,16 @@
         }
       }
     },
+    "If one of them doesn't say when it was taken, they all go by name.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nếu có ảnh không ghi ngày chụp thì tất cả xếp theo tên."
+          }
+        }
+      }
+    },
     "Image for the web": {
       "localizations": {
         "vi": {
@@ -2383,6 +2414,16 @@
         }
       }
     },
+    "Keep transparency": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ nền trong suốt"
+          }
+        }
+      }
+    },
     "Keeps another part, from what is left out so far": {
       "localizations": {
         "vi": {
@@ -2432,6 +2473,17 @@
           }
         }
       }
+    },
+    "Keeps transparency": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ nền trong suốt"
+          }
+        }
+      },
+      "extractionState": "manual"
     },
     "key frames": {
       "localizations": {
@@ -2633,6 +2685,16 @@
         }
       }
     },
+    "Loses nothing, and keeps what is see-through. Larger than the others.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không mất gì, giữ cả phần trong suốt. Nặng hơn các loại kia."
+          }
+        }
+      }
+    },
     "Loudness": {
       "localizations": {
         "vi": {
@@ -2674,6 +2736,36 @@
         }
       },
       "extractionState": "manual"
+    },
+    "Make a video from ${pictures} with ${preset}": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Làm video từ ${pictures} bằng ${preset}"
+          }
+        }
+      }
+    },
+    "Make Video from Pictures": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Làm video từ ảnh"
+          }
+        }
+      }
+    },
+    "Makes one video, GIF or other moving picture from many pictures and hands it on. The pictures stay as they are.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Làm một video, GIF hoặc ảnh động khác từ nhiều ảnh rồi đưa cho bước sau. Các ảnh gốc giữ nguyên."
+          }
+        }
+      }
     },
     "MP3": {
       "localizations": {
@@ -3354,6 +3446,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Như gốc"
+          }
+        }
+      }
+    },
+    "Pictures per Second": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Số ảnh mỗi giây"
+          }
+        }
+      }
+    },
+    "Pictures, or a folder of them.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các ảnh, hoặc một thư mục ảnh."
           }
         }
       }
@@ -4238,6 +4350,16 @@
         }
       }
     },
+    "The action Convert Files takes files and a preset, and hands the new files on to the next action. Make Video from Pictures makes one video from many pictures.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tác vụ Chuyển đổi tệp nhận các tệp và một preset, rồi đưa tệp mới cho tác vụ kế tiếp. Tác vụ Làm video từ ảnh làm một video từ nhiều ảnh."
+          }
+        }
+      }
+    },
     "The pictures need about %@, and only %@ are free.": {
       "localizations": {
         "vi": {
@@ -4264,6 +4386,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đoạn đã chọn của phim này không có khung hình nào."
+          }
+        }
+      }
+    },
+    "This preset can't make a video from pictures. Choose another one.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset này không làm video từ ảnh được. Hãy chọn preset khác."
           }
         }
       }
@@ -4395,16 +4527,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ảnh JPEG được đóng gói y nguyên, và FormatChef lấy lại được đúng tệp cũ."
-          }
-        }
-      }
-    },
-    "The action Convert Files takes files and a preset, and hands the new files on to the next action.": {
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tác vụ Chuyển đổi tệp nhận các tệp và một preset, rồi đưa tệp mới cho tác vụ kế tiếp."
           }
         }
       }
@@ -5317,6 +5439,16 @@
         }
       }
     },
+    "What is see-through stays so. Large, for Final Cut Pro and others.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phần trong suốt được giữ nguyên. Tệp lớn, cho Final Cut Pro và các app dựng phim khác."
+          }
+        }
+      }
+    },
     "What it becomes": {
       "localizations": {
         "vi": {
@@ -5397,6 +5529,16 @@
         }
       }
     },
+    "With 0.5 each picture stays for two seconds.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Với 0,5 thì mỗi ảnh hiện trong hai giây."
+          }
+        }
+      }
+    },
     "With its window closed FormatChef stays in the menu bar and goes on converting.": {
       "localizations": {
         "vi": {
@@ -5433,6 +5575,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nếu để trống, mỗi tệp dùng preset mà FormatChef đang đặt cho loại tệp đó."
+          }
+        }
+      }
+    },
+    "Without one, the video gets the preset new videos get in FormatChef.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nếu để trống, video dùng preset mà FormatChef đang đặt cho phim mới."
           }
         }
       }

@@ -95,7 +95,7 @@ public struct MediaTools: Sendable {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         // JPEG has no label for its colours: they are always BT.601.
-        let filters = CommandPlanner.colors(of: video) + ["scale=-2:\(height):out_color_matrix=bt601:out_range=pc", "format=yuvj420p"]
+        let filters = CommandPlanner.colors(of: video) + ["scale=-2:\(height):out_color_matrix=bt601:out_range=pc:flags=bicubic+accurate_rnd", "format=yuvj420p"]
         var frames: [(Double, CGImage)] = []
         for (number, time) in times.enumerated() {
             guard !Task.isCancelled else { break }

@@ -35,7 +35,7 @@ struct SequencePlanTests {
     @Test func everyBuiltInPresetForFilmsTakesPicturesOrSaysNo() throws {
         for preset in Preset.builtIn {
             let options = options(), accepts = preset.settings.accepts(.sequence(options.sequence!))
-            #expect(accepts == (["plays-everywhere", "smaller", "smallest", "older-devices", "editing", "web", "gif", "animated-webp"].contains(preset.id)), "\(preset.id)")
+            #expect(accepts == (["plays-everywhere", "smaller", "smallest", "older-devices", "editing", "transparent", "web", "gif", "animated-webp", "apng"].contains(preset.id)), "\(preset.id)")
             if accepts {
                 let plan = try plan(preset.settings, options)
                 #expect(plan.frames != nil && plan.frameCount == 300 && plan.duration == 10, "\(preset.id)")
@@ -131,6 +131,10 @@ struct SequencePlanTests {
     @Test func movingPicturesOfAFilm() throws {
         let plan = try CommandPlanner.plan(source: URL(fileURLWithPath: "/a.mp4"), info: .film(), settings: ConversionSettings(format: .apng))
         #expect(plan.value("-vf")!.hasSuffix("scale,format=rgb24,setparams=color_trc=iec61966-2-1") && plan.value("-c:v") == "apng" && plan.value("-plays") == "0" && plan.arguments.suffix(2) == ["-f", "apng"] && plan.frames == nil)
+        var seeThrough = MediaInfo.film("prores")
+        seeThrough.video?.pixelFormat = "yuva444p12le"
+        let glass = try CommandPlanner.plan(source: URL(fileURLWithPath: "/a.mov"), info: seeThrough, settings: ConversionSettings(format: .apng))
+        #expect(glass.value("-vf")!.contains("format=rgba,"))
         let clear = try CommandPlanner.plan(source: URL(fileURLWithPath: "/a.mov"), info: .film("prores"), settings: video(.proRes, keepsTransparency: true))
         #expect(clear.value("-vf")!.hasSuffix("format=yuva444p10le") && clear.value("-c:v") == "prores_ks")
     }

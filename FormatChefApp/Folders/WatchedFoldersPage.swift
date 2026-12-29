@@ -20,7 +20,7 @@ struct WatchedFoldersPage: View {
                 Text("From other apps").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text).padding(.top, 8).accessibilityAddTraits(.isHeader)
                 VStack(spacing: 12) {
                     tip("Finder", "Click a file with the right button, then choose Quick Actions › Convert with FormatChef. If it isn't there, turn it on under Quick Actions › Customize…", "cursorarrow.click.2")
-                    tip("Shortcuts", "The action Convert Files takes files and a preset, and hands the new files on to the next action.", "square.2.layers.3d")
+                    tip("Shortcuts", "The action Convert Files takes files and a preset, and hands the new files on to the next action. Make Video from Pictures makes one video from many pictures.", "square.2.layers.3d")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

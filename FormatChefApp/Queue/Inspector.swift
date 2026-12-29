@@ -301,7 +301,7 @@ private struct SettingsRows: View {
         row("Codec") {
             Picker("Codec", selection: value(\.video.codec)) {
                 // Files put together are encoded: they hardly ever fit each other as they are.
-                ForEach(settings.format.videoCodecs.filter { !(job.isJoined || job.isSequence || job.options.parts != nil) || $0 != .copy }, id: \.self) { Text(verbatim: Words.codec($0)).tag($0) }
+                ForEach(settings.format.videoCodecs.filter { !(job.isJoined || job.isSequence || job.options.parts != nil) || $0 != .copy }, id: \.self) { Text(verbatim: Words.codec($0, keepsTransparency: settings.video.keepsTransparency == true)).tag($0) }
             }
         }
         if keeps, settings.video.codec != .copy, job.options.cut?.mode != .fast {
@@ -324,6 +324,11 @@ private struct SettingsRows: View {
             turnRow
             if info.video?.isHDR == true, settings.video.codec != .h264 {
                 row("Keep HDR") { Toggle("Keep HDR", isOn: value(\.video.keepsHDR)).toggleStyle(.switch).controlSize(.mini) }
+            }
+            if settings.video.codec == .proRes, job.isSequence || info.video?.hasAlpha == true || settings.video.keepsTransparency == true {
+                row("Keep transparency") {
+                    Toggle("Keep transparency", isOn: Binding(get: { settings.video.keepsTransparency == true }, set: { new in change { $0.video.keepsTransparency = new ? true : nil } })).toggleStyle(.switch).controlSize(.mini)
+                }
             }
             cropRow
             speedRow

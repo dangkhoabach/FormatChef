@@ -8,13 +8,15 @@ public enum SequenceScanner {
     public struct Listing: Sendable {
         struct File: Hashable, Sendable {
             var url: URL
+            /// Which of what was chosen it comes from, where that decides the order.
+            var place = 0
             var bytes: Int64
             /// The raw file with the same name.
             var raw: URL?
             var rawBytes: Int64?
         }
 
-        /// In the order of their names, as Finder has it: 2 before 10, and one folder after the other.
+        /// In the order of their names, as Finder has it: 2 before 10, and one folder after the other; or as they were chosen.
         var files: [File]
         public var source: URL
         public var name: String
@@ -27,27 +29,33 @@ public enum SequenceScanner {
     // MARK: - Which files there are
 
     /// Looks through folders, the ones in them too, and takes files as they are.
-    public static func list(_ chosen: [URL]) -> Listing {
+    /// `keepsOrder`: they follow each other as they were chosen, and only the pictures of one folder by their names.
+    public static func list(_ chosen: [URL], keepsOrder: Bool = false) -> Listing {
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isPackageKey, .fileSizeKey]
         var pictures: [Listing.File] = [], others = 0, kinds: [String: Kind] = [:], seen: Set<URL> = []
 
-        func take(_ url: URL, _ values: URLResourceValues?) {
+        func take(_ url: URL, _ values: URLResourceValues?, _ place: Int) {
             guard values?.isRegularFile == true, seen.insert(url).inserted else { return }
             let fileExtension = url.pathExtension.lowercased()
             // Asked once: macOS takes its time to look up what an extension means.
             let kind = kinds[fileExtension] ?? Kind(fileExtension)
             kinds[fileExtension] = kind
-            if kind == .other { others += 1 } else { pictures.append(.init(url: url, bytes: Int64(values?.fileSize ?? 0))) }
+            if kind == .other { others += 1 } else { pictures.append(.init(url: url, place: keepsOrder ? place : 0, bytes: Int64(values?.fileSize ?? 0))) }
         }
-        for url in chosen.map(\.standardizedFileURL) {
+        for (place, url) in chosen.map(\.standardizedFileURL).enumerated() {
             let values = try? url.resourceValues(forKeys: keys)
-            guard values?.isDirectory == true, values?.isPackage != true else { take(url, values); continue }
+            guard values?.isDirectory == true, values?.isPackage != true else { take(url, values, place); continue }
             let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .skipsPackageDescendants])
-            while let file = walk?.nextObject() as? URL { take(file, try? file.resourceValues(forKeys: keys)) }
+            while let file = walk?.nextObject() as? URL { take(file, try? file.resourceValues(forKeys: keys), place) }
         }
 
         let paired = pair(pictures) { kinds[$0.pathExtension.lowercased()] == .raw }
-        let files = paired.map { (file: $0, path: $0.url.path) }.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }.map(\.file)
+        var ordered = paired.map { (file: $0, path: $0.url.path) }
+        ordered.sort { one, other in
+            guard one.file.place == other.file.place else { return one.file.place < other.file.place }
+            return one.path.localizedStandardCompare(other.path) == .orderedAscending
+        }
+        let files = ordered.map(\.file)
         let isFolder = chosen.count == 1 && (try? chosen[0].resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
         let source = isFolder ? chosen[0].standardizedFileURL : files.first?.url ?? chosen.first ?? URL(fileURLWithPath: "/")
         let shared = isFolder ? "" : sharedName(files.map { stem($0.url) })

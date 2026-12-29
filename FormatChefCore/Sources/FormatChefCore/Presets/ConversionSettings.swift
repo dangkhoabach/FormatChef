@@ -142,12 +142,13 @@ public struct ConversionSettings: Hashable, Codable, Sendable {
     /// Whether a file of that kind can become what is asked for.
     public func accepts(_ info: MediaInfo) -> Bool {
         if takesFrames { return FramesPlanner.formats.contains(format) && info.video != nil && info.pictureCount == nil }
-        // Pictures have to be encoded, and once: there is no film yet to leave as it is or to try sizes on.
-        if info.pictureCount != nil, format.family == .video {
-            if video.codec == .copy { return false }
-            if case .targetSize = video.rate { return false }
-        }
-        return format.accepts(info)
+        return info.pictureCount == nil ? format.accepts(info) : makesFilms
+    }
+
+    /// Whether many pictures can become one film with this. They have to be encoded, and once: there is no film yet to leave as it is or to try sizes on.
+    public var makesFilms: Bool {
+        if case .targetSize = video.rate, format.family == .video { return false }
+        return format.family == .animation || format.family == .video && video.codec != .copy
     }
 
     private mutating func fit() {

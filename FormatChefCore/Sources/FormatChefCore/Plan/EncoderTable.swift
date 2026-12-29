@@ -1,6 +1,6 @@
 import Foundation
 
-/// Which Mac encodes. Apple silicon's H.264 and HEVC encoder takes a quality; Intel's only a bit rate.
+/// Which Mac it runs on. Apple silicon's H.264 and HEVC encoder takes a quality; Intel's only a bit rate.
 public enum EncoderChip: Sendable {
     case appleSilicon, intel
 

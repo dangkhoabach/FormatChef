@@ -53,6 +53,16 @@ struct SequenceScannerTests {
         #expect(SequenceScanner.list([]).count == 0 && SequenceScanner.list([folder.file("gone")]).count == 0)
     }
 
+    /// From Shortcuts, where they may have been sorted by anything; a raw file goes where its picture is.
+    @Test func whatWasChosenCanKeepItsOrder() throws {
+        let folder = try Folder()
+        try folder.write(Data("x".utf8), "b/10.jpg", "b/2.jpg", "a/9.jpg", "z.jpg", "c.jpg", "z.dng", "y.dng")
+        let chosen = ["z.dng", "z.jpg", "b", "y.dng", "c.jpg", "a"].map(folder.file)
+        let kept = SequenceScanner.list(chosen, keepsOrder: true)
+        #expect(kept.files.map(\.url.lastPathComponent) == ["z.jpg", "2.jpg", "10.jpg", "y.dng", "c.jpg", "9.jpg"] && kept.files[0].raw?.lastPathComponent == "z.dng")
+        #expect(SequenceScanner.list(chosen).files.map(\.url.lastPathComponent) == ["9.jpg", "2.jpg", "10.jpg", "c.jpg", "y.dng", "z.jpg"])
+    }
+
     @Test func aRawFileBesideItsPictureIsNotAPictureOfItsOwn() async throws {
         let folder = try Folder(), raw = Data("a raw file".utf8), data = try picture()
         try folder.write(data, "IMG_1.JPG", "IMG_2.JPG", "other/IMG_3.JPG")
@@ -242,7 +252,7 @@ struct SequenceModelTests {
         let info = MediaInfo.sequence(options)
         #expect(info.pictureCount == 1000 && info.video?.size == PixelSize(4000, 3000) && info.video?.frameRate == 30 && info.fileSize == 5000 && abs(info.duration! - 33.33) < 0.01)
         let fitting = Preset.builtIn.filter { $0.settings.accepts(info) }.map(\.id)
-        #expect(fitting == ["plays-everywhere", "smaller", "smallest", "older-devices", "editing", "web", "gif", "animated-webp"])
+        #expect(fitting == ["plays-everywhere", "smaller", "smallest", "older-devices", "editing", "transparent", "web", "gif", "animated-webp", "apng"])
         options.settings.usesRaw = true
         #expect(MediaInfo.sequence(options).fileSize == 25_000 && MediaInfo.sequence(options).video?.size == PixelSize(6000, 4000))
     }

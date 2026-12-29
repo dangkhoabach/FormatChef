@@ -1,3 +1,4 @@
+import AppIntents
 import AppKit
 @testable import FormatChefCore
 import Testing
@@ -72,7 +73,7 @@ struct PicturesTests {
 
     /// Several thousand pictures are only written once somebody has agreed, and one film after the other is asked about.
     @Test func veryManyPicturesAreAskedAboutFirst() async throws {
-        for name in ["One.mov", "Two.mov"] { try await draw(name, "testsrc2=s=320x240:r=30:d=1 -c:v hevc_videotoolbox -tag:v hvc1") }
+        for name in ["One.mov", "Two.mov"] { try await draw(name, "testsrc2=s=320x240:r=30:d=1 -c:v hevc_videotoolbox -allow_sw 1 -tag:v hvc1") }
         controller.add([folder.file("One.mov"), folder.file("Two.mov")])
         try await until { queue.sum.ready == 2 }
         queue.apply(Preset.builtIn("every-frame")!, to: Set(queue.jobs.map(\.id)))
@@ -94,6 +95,101 @@ struct PicturesTests {
         #expect(result.pictureCount == 30 && result.file.lastPathComponent == "Two" && queue.jobs[0].state == .ready)
         controller.askNext()
         #expect(controller.confirming == nil)
+    }
+
+    // MARK: - Without the window: Shortcuts, watched folders, Finder
+
+    /// Of a film with 5,100 frames, which is more than anybody writes without having been asked.
+    private func long(_ file: String) async throws { try await draw(file, "testsrc2=s=64x64:r=30:d=170 -c:v hevc_videotoolbox -allow_sw 1 -tag:v hvc1") }
+
+    private func names(in folder: URL) throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() }
+
+    @Test func shortcutsGetsEachPictureOfAFilm() async throws {
+        for name in ["B.mov", "A.mov"] { try await draw(name, "testsrc2=s=320x240:r=30:d=3 -c:v hevc_videotoolbox -allow_sw 1 -tag:v hvc1") }
+        try await long("Long.mov")
+        let out = folder.file("Out")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let pictures = try await controller.results(of: [folder.file("B.mov"), folder.file("A.mov")], preset: Preset.builtIn("picture-every-second"), in: out)
+        #expect(pictures.map(\.lastPathComponent) == ["B-0001.jpg", "B-0002.jpg", "B-0003.jpg", "A-0001.jpg", "A-0002.jpg", "A-0003.jpg"])
+        #expect(pictures.allSatisfy { NSImage(contentsOf: $0) != nil } && queue.jobs.isEmpty)
+        // Too many of them: nothing is written, and the reason says how many there would be.
+        let failure = await #expect(throws: IntentFailure.self) { try await controller.results(of: [folder.file("Long.mov")], preset: Preset.builtIn("every-frame"), in: out) }
+        guard case .file("Long.mov", let reason) = failure else { Issue.record("\(String(describing: failure))"); return }
+        #expect(reason.filter(\.isNumber).contains("5100") && queue.jobs.isEmpty)
+        #expect(try names(in: out) == ["A", "B"])
+    }
+
+    @Test func shortcutsMakesOneFilmOfManyPictures() async throws {
+        let harbour = try await pictures(8), files = (1...8).map { harbour.appendingPathComponent(String(format: "%03d.jpg", $0)) }
+        var settings = SequenceSettings()
+        settings.speed = .secondsPerPicture(0.25)
+        let film = try await controller.film(from: [harbour], preset: Preset.builtIn("gif"), settings: settings, in: folder.url)
+        #expect(film.path == folder.file("Harbour.gif").path && queue.jobs.isEmpty)
+        // A film can't be made of one picture, or with a preset that leaves films as they are.
+        let sizes: [([URL], String)] = [([files[0]], "plays-everywhere"), (files, "container-only"), ([], "plays-everywhere")]
+        for (some, id) in sizes { await #expect(throws: IntentFailure.self) { try await controller.film(from: some, preset: Preset.builtIn(id), settings: settings, in: folder.url) } }
+        #expect(queue.jobs.isEmpty)
+        // Taken off the list while it is still being looked at: Shortcuts is told, and doesn't wait for ever.
+        let waiting = Task { try await controller.film(from: files, preset: nil, settings: settings, in: folder.url) }
+        while queue.jobs.isEmpty { await Task.yield() }
+        #expect(queue.jobs[0].state == .reading)
+        controller.remove(Set(queue.jobs.map(\.id)))
+        await #expect(throws: IntentFailure.self) { try await waiting.value }
+    }
+
+    /// What Shortcuts itself calls, with files, with pictures that have none, and in each order.
+    @Test func theShortcutsActionTakesPicturesInAnyOrder() async throws {
+        let harbour = try await pictures(3), data = try (1...3).map { try Data(contentsOf: harbour.appendingPathComponent("00\($0).jpg")) }
+        let action = MakeVideoIntent()
+        // Two of the same name, and one whose name doesn't say what it is.
+        action.pictures = [IntentFile(data: data[0], filename: "Beach 10.jpg"), IntentFile(data: data[1], filename: "Beach 2.jpg"), IntentFile(data: data[2], filename: "Beach 2.jpg"), IntentFile(data: data[0], filename: "Beach 1", type: .jpeg)]
+        action.preset = PresetEntity(Preset.builtIn("apng")!)
+        action.picturesPerSecond = 4
+        for order in [PictureOrder.name, .dateTaken, .given] {
+            action.order = order
+            let film = try #require(try await action.perform().value), file = try #require(film.fileURL)
+            #expect(film.filename == "Beach.png" && NSImage(contentsOf: file) != nil)
+            #expect(CGImageSourceCreateWithURL(file as CFURL, nil).map(CGImageSourceGetCount) == 4)
+            #expect(try names(in: file.deletingLastPathComponent().appendingPathComponent("Video")) == ["Beach 1.jpeg", "Beach 10.jpg", "Beach 2 2.jpg", "Beach 2.jpg"])
+        }
+        for (keepsOrder, names) in [(false, ["Beach 1.jpeg", "Beach 2 2.jpg", "Beach 2.jpg", "Beach 10.jpg"]), (true, ["Beach 10.jpg", "Beach 2.jpg", "Beach 2 2.jpg", "Beach 1.jpeg"])] {
+            #expect(try MakeVideoIntent.files(of: action.pictures, in: folder.file("Loose"), keepsOrder: keepsOrder).map(\.lastPathComponent) == names)
+        }
+        #expect(try data == (1...3).map { try Data(contentsOf: harbour.appendingPathComponent("00\($0).jpg")) })
+        action.preset = PresetEntity(Preset.builtIn("under-10-mb")!)
+        await #expect(throws: IntentFailure.self) { try await action.perform() }
+        let offered = try await FilmPresetOptions().results().map(\.id)
+        #expect(offered.contains("transparent") && offered.contains("gif") && !offered.contains("container-only") && !offered.contains("every-frame") && !offered.contains("mp3"))
+    }
+
+    @Test func aWatchedFolderTakesPicturesOutOfEachNewFilm() async throws {
+        let inbox = folder.file("In")
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let store = WatchedFolders(file: folder.file("folders.json"), controller: controller, presets: PresetStore(file: folder.file("presets.json")), pause: .milliseconds(150))
+        store.start()
+        try store.add(inbox)
+        store.setPreset("every-frame", of: store.folders[0].id)
+        let out = URL(fileURLWithPath: store.folders[0].output)
+        try await draw("Short.mov", "testsrc2=s=320x240:r=30:d=1 -c:v hevc_videotoolbox -allow_sw 1 -tag:v hvc1")
+        try await long("Long.mov")
+        for name in ["Short.mov", "Long.mov"] { try FileManager.default.moveItem(at: folder.file(name), to: inbox.appendingPathComponent(name)) }
+        try await until { queue.jobs.count == 2 && queue.jobs.allSatisfy(\.hasEnded) }
+        // The short one is done; the other waits for somebody, without a window that asks.
+        let long = try #require(queue.jobs.first { $0.name == "Long.mov" })
+        #expect(long.state == .ready && long.needsConfirmation && long.frames?.files == 5100 && controller.confirming == nil)
+        #expect(try names(in: out) == ["Short"] && names(in: out.appendingPathComponent("Short")).count == 30)
+        // Not even together with everything else that is ready.
+        controller.start()
+        #expect(!queue.isWorking && controller.confirming === long)
+        store.remove(store.folders[0].id)
+    }
+
+    @Test func aQuickActionWaitsToo() async throws {
+        try await long("Long.mov")
+        controller.setPreset(Preset.builtIn("every-frame")!, for: .video)
+        controller.addFromQuickAction([folder.file("Long.mov")])
+        try await until { queue.jobs.first?.needsConfirmation == true && queue.jobs[0].state == .ready }
+        #expect(controller.confirming == nil && !FileManager.default.fileExists(atPath: folder.file("Long").path))
     }
 
     // MARK: - Words and groups
@@ -121,7 +217,7 @@ struct PicturesTests {
         controller.makeFilm(from: [folder.file("Harbour")])
         try await until { queue.sum.ready == 1 }
         says("One video from 2 pictures", "Một video từ 2 ảnh")
-        try await draw("One.mov", "testsrc2=s=320x240:r=30:d=1 -c:v hevc_videotoolbox -tag:v hvc1")
+        try await draw("One.mov", "testsrc2=s=320x240:r=30:d=1 -c:v hevc_videotoolbox -allow_sw 1 -tag:v hvc1")
         controller.add([folder.file("One.mov")])
         try await until { queue.sum.ready == 2 }
         // One of them is an ordinary film: there is nothing to say about both.

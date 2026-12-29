@@ -33,6 +33,8 @@ extension Preset {
             format: .mp4, video: VideoSettings(codec: .h264, maxShortSide: 1080, maxFrameRate: 30), audio: AudioSettings(bitRate: 160, channels: 2, sampleRate: 48_000))),
         Preset(id: "editing", name: "Video editing", settings: ConversionSettings(
             format: .mov, video: VideoSettings(codec: .proRes, keepsHDR: true))),
+        Preset(id: "transparent", name: "Keeps transparency", settings: ConversionSettings(
+            format: .mov, video: VideoSettings(codec: .proRes, keepsHDR: true, keepsTransparency: true))),
         Preset(id: "web", name: "Web page", settings: ConversionSettings(
             format: .webm, video: VideoSettings(codec: .vp9, maxShortSide: 1080), audio: AudioSettings(bitRate: 128))),
         Preset(id: "container-only", name: "Change the container only", settings: ConversionSettings(
@@ -41,6 +43,7 @@ extension Preset {
         Preset(id: "gif", name: "GIF", settings: ConversionSettings(format: .gif)),
         Preset(id: "animated-webp", name: "Animated WebP", settings: ConversionSettings(
             format: .animatedWebP, animation: AnimationSettings(maxLongSide: 640, frameRate: 15))),
+        Preset(id: "apng", name: "APNG", settings: ConversionSettings(format: .apng)),
         // Audio
         Preset(id: "mp3", name: "MP3", settings: ConversionSettings(format: .mp3)),
         Preset(id: "m4a", name: "M4A (AAC)", settings: ConversionSettings(format: .m4a)),

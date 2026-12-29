@@ -186,6 +186,15 @@ struct SequenceConvertTests {
             return YCbCr.toRGB(planes[0], planes[1], planes[2], scale: 4).map { Int($0.rounded()) } + [Int((planes[3] / 1023 * 255).rounded())]
         }
         #expect(isNear(pixel(20, frame: 0), [200, 40, 40, 255], 3) && isNear(pixel(60, frame: 0), [200, 40, 40, 128], 4) && pixel(150, frame: 0)[3] <= 1, "\(pixel(20, frame: 0)) \(pixel(60, frame: 0)) \(pixel(150, frame: 0))")
+
+        // That film once more, by the presets that promise it.
+        func again(_ id: String) async throws -> ConversionResult {
+            try await Converter(ConversionRequest(source: film.result.file, info: info, settings: Preset.builtIn(id)!.settings), tools: tools, temporaryFiles: folder.temporaryFiles).run()
+        }
+        let copy = try await Film.pixels(try await again("transparent").file, "yuva444p10le"), copied = copy.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) }
+        #expect(copied.count == values.count && zip(copied, values).allSatisfy { abs(Int($0) - Int($1)) <= 24 }, "\(zip(copied, values).map { abs(Int($0) - Int($1)) }.max() ?? 0)")
+        let moving = try #require(CGImageSourceCreateWithURL(try await again("apng").file as CFURL, nil)), first = try #require(CGImageSourceCreateImageAtIndex(moving, 0, nil))
+        #expect(isNear(color(first, 20), [200, 40, 40, 255], 4) && isNear(color(first, 60), [200, 40, 40, 128], 5) && color(first, 150)[3] <= 1, "\(color(first, 20)) \(color(first, 60)) \(color(first, 150))")
     }
 
     @Test func aFilmAsMovingPNG() async throws {
@@ -298,10 +307,13 @@ struct SequenceConvertTests {
         let task = Task { try await converter.run() }
         while seen.all.allSatisfy({ $0 == 0 }), !task.isCancelled { try await Task.sleep(for: .milliseconds(10)) }
         converter.pause()
-        try await Task.sleep(for: .seconds(1))
-        let atPause = seen.all.last ?? 1
-        try await Task.sleep(for: .seconds(2))
-        #expect(atPause < 1 && seen.all.last == atPause, "\(atPause) \(seen.all.last ?? 0)")
+        // The few that ffmpeg has already are still encoded, which takes a moment without a chip for it.
+        var atPause = -1.0
+        while seen.all.last != atPause {
+            atPause = seen.all.last ?? 1
+            try await Task.sleep(for: .seconds(2))
+        }
+        #expect(atPause < 0.25)
         converter.resume()
         #expect(try await tools.frameCount(of: try await task.value.file) == 400)
     }
