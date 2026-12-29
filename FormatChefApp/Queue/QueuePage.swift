@@ -8,6 +8,10 @@ struct QueuePage: View {
     @Bindable private var controller = QueueController.shared
     @State private var isTargeted = false
     @FocusState private var listIsFocused: Bool
+    /// Room for the scroll bar of the settings where it is always in sight, as with a mouse: it would take it from the cards.
+    @State private var scrollBar = Self.scrollBarWidth
+
+    private static var scrollBarWidth: CGFloat { NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0 }
 
     private var queue: ConversionQueue { controller.queue }
 
@@ -18,7 +22,7 @@ struct QueuePage: View {
             HStack(spacing: 0) {
                 list
                 Rectangle().fill(Theme.line).frame(width: 1)
-                Inspector().frame(width: 272)
+                Inspector().frame(width: 272 + scrollBar)
             }
             .opacity(isEmpty ? 0 : 1)
             .disabled(isEmpty)
@@ -38,6 +42,7 @@ struct QueuePage: View {
                 RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.accentText, lineWidth: 3).padding(4).allowsHitTesting(false)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in scrollBar = Self.scrollBarWidth }
         .toolbar { toolbar }
     }
 
