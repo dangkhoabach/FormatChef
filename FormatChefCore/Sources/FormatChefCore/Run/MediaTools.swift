@@ -123,6 +123,28 @@ public struct MediaTools: Sendable {
         return !exit.errorLines.contains { $0.contains(/not (yet )?(supported|implemented)|unsupported|cannot determine format/.ignoresCase()) }
     }
 
+    /// The same for a thread that has nothing else to do meanwhile.
+    @Sendable func isDamagedJPEG(_ picture: URL) -> Bool {
+        let answer = Answer(), done = DispatchSemaphore(value: 0)
+        Task.detached {
+            answer.value = await isDamaged(picture, format: "JPEG")
+            done.signal()
+        }
+        done.wait()
+        return answer.value
+    }
+
+    /// Read only after waiting for it.
+    private final class Answer: @unchecked Sendable { var value = false }
+
+    /// How many frames the film in the file has.
+    func frameCount(of file: URL) async throws -> Int {
+        let common = ["-v", "error", "-protocol_whitelist", "file,pipe,fd", "-select_streams", "v:0", "-of", "csv=p=0"]
+        // MP4 and MOV say so themselves; elsewhere they are counted.
+        if let count = try await output(ffprobe, common + ["-show_entries", "stream=nb_frames", file.path]).first.flatMap({ Int($0) }) { return count }
+        return try await output(ffprobe, common + ["-count_packets", "-show_entries", "stream=nb_read_packets", file.path]).first.flatMap { Int($0) } ?? 0
+    }
+
     private func output(_ tool: URL, _ arguments: [String]) async throws -> [String] {
         let lines = Lines()
         let exit = try await ToolProcess(tool, arguments: arguments) { lines.append($0) }.run()

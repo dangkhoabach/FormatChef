@@ -18,6 +18,8 @@ public final class ToolProcess: @unchecked Sendable {
     private let process = Process()
     private let outputPipe = Pipe()
     private let errorPipe = Pipe()
+    /// What the tool reads from; nothing when there is none.
+    private let input: FileHandle?
     private let onLine: @Sendable (String) -> Void
     private let lock = NSLock()
     private var outputBuffer = Data()
@@ -32,14 +34,16 @@ public final class ToolProcess: @unchecked Sendable {
     private var exit: Exit?
     private var waiter: CheckedContinuation<Exit, Never>?
 
-    /// `onLine` gets each line of stdout, on a queue of its own.
-    public init(_ tool: URL, arguments: [String], directory: URL? = nil, breathInterval: Double = 20, onLine: @escaping @Sendable (String) -> Void = { _ in }) {
+    /// `onLine` gets each line of stdout, on a queue of its own. `input` is closed here once the tool has it, so that whoever writes
+    /// to the other end hears when the tool has ended.
+    public init(_ tool: URL, arguments: [String], directory: URL? = nil, input: FileHandle? = nil, breathInterval: Double = 20, onLine: @escaping @Sendable (String) -> Void = { _ in }) {
         self.onLine = onLine
+        self.input = input
         self.breathInterval = breathInterval
         process.executableURL = tool
         process.arguments = arguments
         process.currentDirectoryURL = directory
-        process.standardInput = FileHandle.nullDevice
+        process.standardInput = input ?? FileHandle.nullDevice
         process.standardOutput = outputPipe
         process.standardError = errorPipe
     }
@@ -52,9 +56,11 @@ public final class ToolProcess: @unchecked Sendable {
         do {
             try process.run()
         } catch {
+            try? input?.close()
             closePipes()
             throw error
         }
+        try? input?.close()
         if lock.withLock({ isPaused }) { signal(SIGSTOP) }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Exit, Never>) in
@@ -99,6 +105,8 @@ public final class ToolProcess: @unchecked Sendable {
         endPause()
         signal(SIGTERM)
         signal(SIGCONT)
+        // ffmpeg finishes the file first, which takes a while for a large one, and nobody wants it any more.
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.signal(SIGKILL) }
     }
 
     private func endPause() {

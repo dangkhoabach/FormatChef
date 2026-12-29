@@ -6,6 +6,10 @@ public enum ConversionFailure: Error, Hashable, Sendable {
     case cancelled
     /// Neither ffmpeg nor ImageIO can make sense of the file.
     case unreadable
+    /// One of the pictures of a sequence is damaged or missing; its name.
+    case picture(name: String)
+    /// The film has more or fewer frames than it should.
+    case frames(written: Int, expected: Int)
     /// Playlists and manifests, which only point at other files.
     case pointsAtOtherFiles
     case sourceMissing

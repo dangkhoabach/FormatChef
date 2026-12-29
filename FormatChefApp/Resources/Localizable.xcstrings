@@ -12,6 +12,16 @@
         }
       }
     },
+    "%@ can't be read. Take it out of the folder or replace it, then try again.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được %@. Hãy lấy ảnh đó ra khỏi thư mục hoặc thay ảnh khác, rồi thử lại."
+          }
+        }
+      }
+    },
     "%@ can't be used here: it reads or writes other files, or is something FormatChef decides itself.": {
       "localizations": {
         "vi": {
@@ -3263,6 +3273,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tệp chưa xong vẫn nằm trong danh sách và làm lại từ đầu ở lần mở sau. Tệp gốc và các tệp đã xong vẫn an toàn."
+          }
+        }
+      }
+    },
+    "The video came out with %lld frames instead of %lld, so it was thrown away. Try again.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video ra %lld khung hình thay vì %lld nên đã bị bỏ đi. Hãy thử lại."
           }
         }
       }

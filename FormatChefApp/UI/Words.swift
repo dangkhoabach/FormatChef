@@ -182,6 +182,8 @@ enum Words {
         return switch failure {
         case .cancelled: String(localized: "Stopped.", bundle: bundle)
         case .unreadable: String(localized: "This file can't be read. It may be damaged, or not a video, sound or picture.", bundle: bundle)
+        case .picture(let name): String(localized: "\(name) can't be read. Take it out of the folder or replace it, then try again.", bundle: bundle)
+        case .frames(let written, let expected): String(localized: "The video came out with \(written) frames instead of \(expected), so it was thrown away. Try again.", bundle: bundle)
         case .pointsAtOtherFiles: String(localized: "This is only a list that points at other files. Add those files instead.", bundle: bundle)
         case .sourceMissing: String(localized: "The original is no longer where it was.", bundle: bundle)
         case .noVideo: String(localized: "There is no picture in this file.", bundle: bundle)

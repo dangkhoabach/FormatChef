@@ -20,28 +20,6 @@ private func picture(_ type: UTType = .jpeg, _ size: PixelSize = PixelSize(64, 4
     return data as Data
 }
 
-private extension Folder {
-    func write(_ data: Data, _ names: String...) throws { try write(data, names) }
-
-    func write(_ data: Data, _ names: [String]) throws {
-        for name in names {
-            try FileManager.default.createDirectory(at: file(name).deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: file(name))
-        }
-    }
-}
-
-private struct Seeded: RandomNumberGenerator {
-    var state: UInt64
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        return value ^ (value >> 31)
-    }
-}
-
 struct SequenceScannerTests {
     private func missing(_ names: [String]) -> [String] {
         SequenceScanner.missing(names.map { URL(fileURLWithPath: "/pictures/\($0).jpg") }).first

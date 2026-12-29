@@ -10,6 +10,8 @@ public struct ConversionRequest: Sendable {
     public var folder: URL?
     /// How the new file is named, with what the file itself doesn't tell.
     public var naming: Naming
+    /// The files a film is made of, in their order, when `options` has a sequence.
+    public var pictures: [URL]
 
     public struct Naming: Hashable, Sendable {
         public var template: NameTemplate
@@ -23,17 +25,19 @@ public struct ConversionRequest: Sendable {
         }
     }
 
-    public init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(), folder: URL? = nil, naming: Naming = Naming()) {
+    public init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(), folder: URL? = nil, naming: Naming = Naming(), pictures: [URL] = []) {
         self.source = source
         (self.options, self.info) = options.assembled(source, info)
         self.settings = settings
         self.folder = folder
         self.naming = naming
+        self.pictures = pictures
     }
 
     public var destination: URL { folder ?? source.deletingLastPathComponent() }
     /// "Beach", "Beach + 2" for three files made into one, "Beach-02" for the second of the files one was divided into.
     public static func name(of source: URL, options: FileOptions) -> String {
+        if let sequence = options.sequence { return sequence.pictures.name }
         let name = source.deletingPathExtension().lastPathComponent
         if let number = options.partNumber { return name + String(format: "-%02d", number) }
         // Several parts of one file are still that file.
@@ -102,6 +106,7 @@ public final class Converter: @unchecked Sendable {
     private let onProgress: @Sendable (ConversionProgress) -> Void
     private let lock = NSLock()
     private var process: ToolProcess?
+    private var feeder: FrameFeeder?
     private var isPaused = false
     private var log = Log()
     /// Measured once, before the first run that needs it.
@@ -123,14 +128,15 @@ public final class Converter: @unchecked Sendable {
     public func pause() {
         lock.withLock {
             isPaused = true
-            process?.pause()
+            // A film made of pictures only gets no more of them.
+            if let feeder { feeder.pause() } else { process?.pause() }
         }
     }
 
     public func resume() {
         lock.withLock {
             isPaused = false
-            process?.resume()
+            if let feeder { feeder.resume() } else { process?.resume() }
         }
     }
 
@@ -151,7 +157,9 @@ public final class Converter: @unchecked Sendable {
             guard case .encoder = failure else { throw failure }
             // ffmpeg doesn't always say so: what it was writing or reading went away, with a disk that was unplugged for one.
             if !sourcesAreThere { throw ConversionFailure.sourceMissing }
-            if !FileManager.default.isWritableFile(atPath: folder.path) || !FileManager.default.fileExists(atPath: temporary.path) { throw ConversionFailure.cannotWrite(folder: folder.path) }
+            // ffmpeg may also have given up before it made the file: then one can be made there.
+            let canWrite = FileManager.default.fileExists(atPath: temporary.path) || FileManager.default.createFile(atPath: temporary.path, contents: nil)
+            if !FileManager.default.isWritableFile(atPath: folder.path) || !canWrite { throw ConversionFailure.cannotWrite(folder: folder.path) }
             throw hasNoRoom(in: folder) ? .diskFull : failure
         }
     }
@@ -173,13 +181,17 @@ public final class Converter: @unchecked Sendable {
                 size = try await fit(into: bytes, at: temporary)
             } else {
                 let command = try plan(nil)
-                try await encode(command, to: temporary)
+                if let shape = command.frames {
+                    try await encode(command, of: shape, to: temporary)
+                } else {
+                    try await encode(command, to: temporary)
+                }
                 size = command.outputSize
             }
             // A file that can't be read back is no result, whatever ffmpeg's exit code says.
             var written = try? await tools.probe(temporary)
             // A film in which nothing moves is a WebP of one picture, which ffprobe takes for no film.
-            if written == nil, request.settings.format == .animatedWebP { written = ImageConverter.inspect(temporary) }
+            if written == nil, request.settings.format.family == .animation { written = ImageConverter.inspect(temporary) }
             guard let written else {
                 throw Task.isCancelled ? ConversionFailure.cancelled : .encoder(message: "")
             }
@@ -200,7 +212,7 @@ public final class Converter: @unchecked Sendable {
     /// ffmpeg converts what it can of a damaged file and calls that a success. Both have to be there: something it
     /// complained about, and a result clearly shorter than the original says it is.
     private func breakingPoint(_ written: Double) -> Double? {
-        guard request.settings.ffmpegArguments == nil, let expected = request.duration, written < expected * 0.98 - 1, !currentLog.lines.isEmpty else { return nil }
+        guard request.settings.ffmpegArguments == nil, request.options.sequence == nil, let expected = request.duration, written < expected * 0.98 - 1, !currentLog.lines.isEmpty else { return nil }
         return (request.options.cut?.start ?? 0) + written * request.speed
     }
 
@@ -229,6 +241,11 @@ public final class Converter: @unchecked Sendable {
     }
 
     private func encode(_ plan: CommandPlan, to output: URL, reports: Bool = true) async throws {
+        let progress = ProgressReader(plan, send: reports ? onProgress : nil)
+        try await encode(plan, to: output, feeder: nil) { progress.add($0) }
+    }
+
+    private func encode(_ plan: CommandPlan, to output: URL, feeder: FrameFeeder?, onLine: @escaping @Sendable (String) -> Void) async throws {
         try Task.checkCancellationAsFailure()
         var scratch: URL?
         defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
@@ -238,27 +255,83 @@ public final class Converter: @unchecked Sendable {
             scratch = folder
             try SubtitleFile.utf8Copy(of: subtitles, at: folder.appendingPathComponent(CommandPlanner.burnedSubtitleName(for: subtitles)))
         }
-        let arguments = plan.arguments + [output.path]
-        let progress = ProgressReader(plan, send: reports ? onProgress : nil)
-        let lines = try await run(arguments, in: scratch) { progress.add($0) }
+        let lines = try await run(plan.arguments + [output.path], in: scratch, feeder: feeder, onLine: onLine)
         lock.withLock { log.lines += lines }
+    }
+
+    // MARK: - Many pictures as one film
+
+    private func encode(_ plan: CommandPlan, of shape: FrameShape, to output: URL) async throws {
+        let pictures = request.pictures
+        guard !pictures.isEmpty, pictures.count == request.info.pictureCount else { throw ConversionFailure.sourceMissing }
+        if let missing = pictures.first(where: { !FileManager.default.fileExists(atPath: $0.path) }) { throw ConversionFailure.picture(name: missing.lastPathComponent) }
+
+        if try await !feed(pictures, plan, of: shape, to: output, developsRaw: false) {
+            _ = try await feed(pictures, plan, of: shape, to: output, developsRaw: true)
+        }
+        // Arguments of one's own may change how many there are.
+        guard let expected = plan.frameCount, request.settings.ffmpegArguments == nil, request.settings.format != .animatedWebP else { return }
+        let written = (try? await tools.frameCount(of: output)) ?? 0
+        if Task.isCancelled { throw ConversionFailure.cancelled }
+        // Pictures that stand still are held for a number of frames that may not come out even.
+        guard abs(written - expected) <= (expected == pictures.count ? 0 : 1) else { throw ConversionFailure.frames(written: written, expected: expected) }
+    }
+
+    /// Reads the pictures and has ffmpeg encode them, side by side. False when the raw files among them have to be developed first.
+    private func feed(_ pictures: [URL], _ plan: CommandPlan, of shape: FrameShape, to output: URL, developsRaw: Bool) async throws -> Bool {
+        // ffmpeg writes a moving picture only once it has seen all of it: how many went in is what there is to tell.
+        let progress = ProgressReader(plan, send: onProgress), countsPictures = request.settings.format.family == .animation
+        let feeder = FrameFeeder(pictures, shape: shape, developsRaw: developsRaw, tools: tools) { count in
+            if countsPictures { progress.add(pictures: count, of: pictures.count) }
+        }
+        async let fed = finish(feeder)
+        var failure: (any Error)?
+        do {
+            try await encode(plan, to: output, feeder: feeder) { if !countsPictures { progress.add($0) } }
+        } catch {
+            failure = error
+            feeder.stop()
+            // It may not have come to ffmpeg at all: nobody will read what is being written then.
+            try? feeder.pipe.fileHandleForReading.close()
+        }
+        let outcome = await fed
+        if Task.isCancelled { throw ConversionFailure.cancelled }
+        switch outcome {
+        case .needsDeveloping: return false
+        // Gone with the disk they were on, or damaged.
+        case .unreadable(let file): throw sourcesAreThere ? ConversionFailure.picture(name: file.lastPathComponent) : .sourceMissing
+        case .done, .stopped, .refused:
+            if let failure { throw failure }
+            // ffmpeg was content with fewer pictures than there are, which only arguments of one's own can ask for.
+            guard outcome == .done || request.settings.ffmpegArguments != nil else { throw ConversionFailure.encoder(message: "") }
+            return true
+        }
+    }
+
+    /// Runs the feeder; when it gives up, there is nothing left for ffmpeg to do.
+    private func finish(_ feeder: FrameFeeder) async -> FrameFeeder.Outcome {
+        let outcome = await feeder.run()
+        if outcome != .done { lock.withLock { self.feeder === feeder ? process : nil }?.stop() }
+        return outcome
     }
 
     /// Runs ffmpeg, or another of the programs, to its end and gives what it wrote to stderr.
     @discardableResult
-    private func run(_ arguments: [String], with tool: URL? = nil, in directory: URL? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String] {
+    private func run(_ arguments: [String], with tool: URL? = nil, in directory: URL? = nil, feeder: FrameFeeder? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String] {
         try Task.checkCancellationAsFailure()
         let tool = tool ?? tools.ffmpeg
         lock.withLock { log.commands.append(Self.commandLine(arguments, tool: tool.lastPathComponent)) }
-        let process = ToolProcess(tool, arguments: arguments, directory: directory, onLine: onLine)
+        let process = ToolProcess(tool, arguments: arguments, directory: directory, input: feeder?.pipe.fileHandleForReading, onLine: onLine)
         lock.withLock {
             self.process = process
+            self.feeder = feeder
             // Paused between two runs: the new one waits as well.
-            if isPaused { process.pause() }
+            if isPaused { if let feeder { feeder.pause() } else { process.pause() } }
         }
         let exit = try await process.run()
         lock.withLock {
             self.process = nil
+            self.feeder = nil
             if !exit.succeeded { log.lines += exit.errorLines }
         }
         if Task.isCancelled { throw ConversionFailure.cancelled }
@@ -373,6 +446,8 @@ public final class Converter: @unchecked Sendable {
             case .targetSize(let bytes): return bytes
             case .bitRate(let kilobits): return Int64(duration * (Double(kilobits) + sound * tracks) * 125)
             case .quality:
+                // There is no film yet to try a few seconds of.
+                guard request.options.sequence == nil else { return nil }
                 guard let picture = try await sampleBitRate(nil) else { return nil }
                 return Int64(duration * (Double(picture) + sound * tracks * 1000) / 8)
             }
@@ -437,6 +512,8 @@ private final class ProgressReader: @unchecked Sendable {
     private let lock = NSLock()
     private var parser = ProgressParser()
     private var pace = Pace()
+    /// When it was last said how many pictures went in.
+    private var last = 0.0
 
     init(_ plan: CommandPlan, send: (@Sendable (ConversionProgress) -> Void)?) {
         self.plan = plan
@@ -447,6 +524,20 @@ private final class ProgressReader: @unchecked Sendable {
         let progress: ConversionProgress? = lock.withLock {
             guard let report = parser.add(line) else { return nil }
             return ConversionProgress(report, duration: plan.duration, frameRate: plan.frameRate, pace: &pace, now: ProcessInfo.processInfo.systemUptime)
+        }
+        if let progress { send?(progress) }
+    }
+
+    func add(pictures: Int, of all: Int) {
+        guard let duration = plan.duration else { return }
+        let progress: ConversionProgress? = lock.withLock {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - last >= 0.5 else { return nil }
+            last = now
+            let report = ProgressParser.Report(time: duration * Double(pictures) / Double(all), bytes: 0, isLast: false)
+            var progress = ConversionProgress(report, duration: duration, pace: &pace, now: now)
+            progress.expectedBytes = nil
+            return progress
         }
         if let progress { send?(progress) }
     }

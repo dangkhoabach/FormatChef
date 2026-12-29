@@ -16,6 +16,10 @@ public struct CommandPlan: Hashable, Sendable {
     /// A subtitle file ffmpeg reads by the name `CommandPlanner.burnedSubtitleName(for:)` in the folder it
     /// runs in: a path of the user's would have to be escaped three times over inside a filter.
     public var burnedSubtitles: URL?
+    /// What ffmpeg waits for on its standard input, when the film is made of pictures.
+    public var frames: FrameShape?
+    /// How many frames the film has to have then; one more or less where the pictures stand still for a while.
+    public var frameCount: Int?
 }
 
 /// Turns what a file is and what is wanted into ffmpeg's arguments. Pure: the same input always gives the same command.
@@ -79,13 +83,22 @@ public enum CommandPlanner {
 
     /// Times the speed of the original. What is copied as it is, and a picture that doesn't move, keeps its own.
     public static func speed(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Double {
-        guard settings.format.family != .image, !keepsVideo(info, settings: settings, options: options) else { return 1 }
+        // A film made of pictures has a speed of its own.
+        guard info.pictureCount == nil, settings.format.family != .image, !keepsVideo(info, settings: settings, options: options) else { return 1 }
         return settings.speed ?? 1
     }
 
     /// Seconds the new file will last.
     public static func duration(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Double? {
-        (options.keptDuration ?? info.duration).map { $0 / speed(info, settings: settings, options: options) }
+        if let count = info.pictureCount, let video = info.video { return Double(count) / pictureRate(video.frameRate, settings: settings) }
+        return (options.keptDuration ?? info.duration).map { $0 / speed(info, settings: settings, options: options) }
+    }
+
+    /// Pictures a second in a film made of them. Where that many can't be, the film gets longer: none is ever left out.
+    static func pictureRate(_ rate: Double, settings: ConversionSettings) -> Double {
+        // A GIF counts hundredths of a second, and browsers slow down what is shown for a single one.
+        let most = settings.format == .gif ? 50 : settings.format.family == .video ? settings.video.maxFrameRate ?? .infinity : .infinity
+        return min(rate, most)
     }
 
     /// What has to be listened to first, to bring it to the loudness asked for.
@@ -131,6 +144,18 @@ public enum CommandPlanner {
         return rotation % 180 == 90 ? PixelSize(fitted.height, fitted.width) : fitted
     }
 
+    /// The largest frame the encoder takes and players still show: level 5.2 for H.264, what the Mac's own encoders were tried with for the others.
+    static func fitted(_ size: PixelSize, to codec: VideoCodec) -> PixelSize {
+        let longest = codec == .h264 ? 4096 : 8192
+        // Counted in blocks of 16 by 16.
+        let blocks = codec == .h264 ? 36_864 : 138_240
+        func fits(_ size: PixelSize) -> Bool { size.longSide <= longest && ((size.width + 15) / 16) * ((size.height + 15) / 16) <= blocks }
+        guard !fits(size) else { return size }
+        var short = Int(Double(size.shortSide) * min(1, Double(longest) / Double(size.longSide), (Double(blocks * 256) / Double(size.pixels)).squareRoot()))
+        while short > 2, !fits(outputSize(of: size, maxShortSide: short)) { short -= 1 }
+        return outputSize(of: size, maxShortSide: short)
+    }
+
     static func animationSize(of size: PixelSize, maxLongSide: Int) -> PixelSize {
         let scale = min(1, Double(maxLongSide) / Double(max(size.longSide, 1)))
         return PixelSize(max(1, Int((Double(size.width) * scale).rounded())), max(1, Int((Double(size.height) * scale).rounded())))
@@ -138,7 +163,7 @@ public enum CommandPlanner {
 
     /// Whether the picture can go in as it is: asked for, or already all that the settings want.
     public static func keepsVideo(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Bool {
-        guard let video = info.video, settings.format.family == .video, options.joined.isEmpty, options.parts == nil else { return false }
+        guard let video = info.video, info.pictureCount == nil, settings.format.family == .video, options.joined.isEmpty, options.parts == nil else { return false }
         let wanted = settings.video
         if wanted.codec == .copy || options.cut?.mode == .fast { return true }
         if case .burned = options.subtitles?.mode { return false }
@@ -179,6 +204,8 @@ private struct Command {
     private var graph: [String] = []
     private var needsGraphics = false
     private var frameRate: Double?
+    private var frames: FrameShape?
+    private var frameCount: Int?
     private var burned: URL?
     private var extra = ExtraArguments()
 
@@ -196,11 +223,14 @@ private struct Command {
 
     private var format: OutputFormat { settings.format }
     private var isJoined: Bool { !options.joined.isEmpty }
+    private var isSequence: Bool { info.pictureCount != nil }
 
     mutating func build() throws -> CommandPlan {
         do { extra = try ExtraArguments(settings.ffmpegArguments) } catch { throw ConversionFailure.arguments(error) }
         if isJoined {
             for part in options.joined { addInput(part.source, start: part.cut?.start, duration: part.cut?.duration) }
+        } else if isSequence {
+            guard settings.accepts(info) else { throw format.family == .audio ? ConversionFailure.noAudio : .noVideo }
         } else {
             addInput(source, start: options.cut?.start, duration: options.cut?.duration)
         }
@@ -210,12 +240,12 @@ private struct Command {
         case .video:
             guard let video = info.video else { throw ConversionFailure.noVideo }
             copies = CommandPlanner.keepsVideo(info, settings: settings, options: options)
-            size = try addVideo(video, copies: copies)
+            size = try isSequence ? addPictures(video) : addVideo(video, copies: copies)
             try addSound(copiesVideo: copies)
             try addSubtitles()
         case .animation:
             guard let video = info.video else { throw ConversionFailure.noVideo }
-            size = addAnimation(video)
+            size = isSequence ? addMovingPictures(video) : addAnimation(video)
         case .audio:
             try addAudioFile()
         case .image:
@@ -231,7 +261,7 @@ private struct Command {
         arguments += inputs + (graph.isEmpty ? [] : ["-filter_complex", graph.joined(separator: ";")]) + output + extra.options + ["-nostats", "-progress", "pipe:1", "-f", format.muxer]
         return CommandPlan(
             arguments: arguments, encodesVideo: size != nil && !copies, copiesVideo: copies,
-            duration: duration, outputSize: size, frameRate: frameRate, burnedSubtitles: burned
+            duration: duration, outputSize: size, frameRate: frameRate, burnedSubtitles: burned, frames: frames, frameCount: frameCount
         )
     }
 
@@ -337,6 +367,7 @@ private struct Command {
         if speed != 1 { filters += [retimed, "fps=\(Self.rate(frameRate))"] }
         filters += extra.videoFilters
         let pixelFormat = switch wanted.codec {
+        case .proRes where wanted.keepsTransparency == true: "yuva444p10le"
         case .proRes: "p210le"
         case .hevc where deep: "p010le"
         case .av1 where deep: "yuv420p10le"
@@ -376,6 +407,9 @@ private struct Command {
             // One thread for each column of the picture, and row threads within them.
             return ["-c:v", "libvpx-vp9", "-deadline", "good", "-cpu-used", "4", "-row-mt", "1", "-tile-columns", "2"]
                 + (bitRate.map { ["-b:v", String($0)] } ?? ["-crf", String(EncoderTable.vp9(quality)), "-b:v", "0"]) + keyFrames
+        case .proRes where video.keepsTransparency == true:
+            // ffmpeg's own: the Mac's encoder gets soft edges wrong.
+            return ["-c:v", "prores_ks", "-profile:v", "4", "-vendor", "apl0"]
         case .proRes:
             // Apple's own: several times as fast as ffmpeg's, and in hardware where the chip has it.
             return ["-c:v", "prores_videotoolbox", "-allow_sw", "1", "-profile:v", String(EncoderTable.proRes(quality))]
@@ -443,10 +477,75 @@ private struct Command {
             graph.append("\(isJoined ? "[picture]" : "[0:\(video.index)]")\((filters + ["split"]).joined(separator: ","))[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
         } else {
             // WebP has no label for its colours: they are always BT.601.
-            mapPicture(video.index, filters + ["scale=out_color_matrix=bt601:out_range=tv"])
-            output += ["-c:v", "libwebp_anim", "-quality", "75", "-compression_level", "4"]
+            mapPicture(video.index, filters + (format == .apng ? ["scale", "format=rgb24", "setparams=color_trc=iec61966-2-1"] : [ColorRules.webP]))
+            output += animationEncoder
         }
-        output += ["-loop", "0"]
+        output += endless
+        return size
+    }
+
+    private var animationEncoder: [String] { format == .apng ? ["-c:v", "apng"] : ["-c:v", "libwebp_anim", "-quality", "75", "-compression_level", "4"] }
+    private var endless: [String] { format == .apng ? ["-plays", "0"] : ["-loop", "0"] }
+
+    // MARK: Many pictures as one film
+
+    /// The pictures come as frames of one size through the standard input: ffmpeg never sees their files.
+    private mutating func addFrames(_ shape: FrameShape, rate: Double) {
+        inputs += [
+            "-protocol_whitelist", "file,pipe,fd", "-f", "rawvideo", "-pixel_format", shape.pixels.rawValue, "-video_size", "\(shape.size.width)x\(shape.size.height)",
+            "-framerate", Self.rate(rate), "-i", "pipe:0",
+        ]
+        inputCount += 1
+        frames = shape
+    }
+
+    /// Evens out the brightness over ten pictures, about a third of a second.
+    private var smoothing: [String] { options.sequence?.settings.smoothsBrightness == true ? ["deflicker=mode=pm:size=10"] : [] }
+
+    private mutating func addPictures(_ video: VideoStream) throws -> PixelSize {
+        let wanted = settings.video, isTransparent = wanted.codec == .proRes && wanted.keepsTransparency == true
+        let upright = CommandPlanner.fitted(CommandPlanner.outputSize(of: video.size, maxShortSide: wanted.maxShortSide), to: wanted.codec)
+        let shape = FrameShape(size: upright, pixels: wanted.codec == .proRes ? .bgra : .nv12, keepsAlpha: isTransparent, fills: options.sequence?.settings.fillsFrame == true)
+        let rate = CommandPlanner.pictureRate(video.frameRate, settings: settings)
+        addFrames(shape, rate: rate)
+
+        let pixelFormat = switch wanted.codec {
+        case .proRes: isTransparent ? "yuva444p10le" : "p210le"
+        case .h264, .hevc: "nv12"
+        default: "yuv420p"
+        }
+        var filters = ColorRules.film(from: shape.pixels, to: pixelFormat) + smoothing
+        // A few pictures a second are held rather than written that seldom: many players stumble over such films.
+        let frameRate = rate < 24 ? min(30, wanted.maxFrameRate ?? 30) : rate
+        if frameRate > rate { filters.append("fps=\(Self.rate(frameRate))") }
+        filters += turn
+        if let subtitles = options.subtitles, case .burned(let style) = subtitles.mode { filters += burn(subtitles.file, style: style, from: nil) }
+        filters += extra.videoFilters + ["format=\(pixelFormat)"]
+        mapPicture(0, filters)
+        let size = CommandPlanner.outputSize(of: upright, maxShortSide: nil, rotation: wanted.rotation)
+        output += encoder(size: size, frameRate: frameRate, deep: false)
+        self.frameRate = frameRate
+        frameCount = Int((Double(info.pictureCount ?? 0) * frameRate / rate).rounded())
+        return size
+    }
+
+    private mutating func addMovingPictures(_ video: VideoStream) -> PixelSize {
+        let size = CommandPlanner.animationSize(of: video.size, maxLongSide: settings.animation.maxLongSide)
+        addFrames(FrameShape(size: size, pixels: .bgra, keepsAlpha: true, fills: options.sequence?.settings.fillsFrame == true), rate: CommandPlanner.pictureRate(video.frameRate, settings: settings))
+        frameCount = info.pictureCount
+        // Brightness is evened out in the colours of video, where it stands by itself.
+        let smoothed = smoothing.isEmpty ? [] : ColorRules.film(from: .bgra, to: "yuva444p") + smoothing
+        switch format {
+        case .gif:
+            graph.append("[0:0]\((smoothed + extra.videoFilters + ["split"]).joined(separator: ","))[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
+        case .apng:
+            mapPicture(0, smoothed + extra.videoFilters + ["scale", "format=rgba"])
+            output += animationEncoder
+        default:
+            mapPicture(0, smoothed + extra.videoFilters + [ColorRules.webP, "format=yuva420p"])
+            output += animationEncoder
+        }
+        output += endless
         return size
     }
 

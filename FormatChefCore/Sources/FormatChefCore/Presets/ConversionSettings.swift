@@ -27,10 +27,12 @@ public struct VideoSettings: Hashable, Codable, Sendable {
     public var keepsMatchingVideo: Bool
     /// HDR stays HDR where the codec allows it; otherwise it becomes ordinary colour.
     public var keepsHDR: Bool
+    /// ProRes only: what is see-through stays so. Larger, and encoded by the processor.
+    public var keepsTransparency: Bool?
 
     public init(
         codec: VideoCodec, rate: VideoRate = .quality(.standard), maxShortSide: Int? = nil, maxFrameRate: Double? = nil,
-        rotation: Int = 0, keepsMatchingVideo: Bool = false, keepsHDR: Bool = false
+        rotation: Int = 0, keepsMatchingVideo: Bool = false, keepsHDR: Bool = false, keepsTransparency: Bool? = nil
     ) {
         self.codec = codec
         self.rate = rate
@@ -39,6 +41,7 @@ public struct VideoSettings: Hashable, Codable, Sendable {
         self.rotation = rotation
         self.keepsMatchingVideo = keepsMatchingVideo
         self.keepsHDR = keepsHDR
+        self.keepsTransparency = keepsTransparency
     }
 }
 
@@ -283,6 +286,12 @@ public struct FileOptions: Hashable, Codable, Sendable {
 
     /// Several parts of one file are put together the way several files are: what the file is then, and how it is made.
     func assembled(_ source: URL, _ info: MediaInfo) -> (options: FileOptions, info: MediaInfo) {
+        if let sequence {
+            // Pictures go in whole, and all of them.
+            var options = self
+            (options.cut, options.parts, options.crop, options.joined) = (nil, nil, nil, [])
+            return (options, .sequence(sequence))
+        }
         guard let parts, joined.isEmpty else { return (self, info) }
         var file = info, options = self
         // One sound goes in: the one chosen, or the first.

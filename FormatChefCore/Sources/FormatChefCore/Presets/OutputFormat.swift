@@ -4,7 +4,7 @@ import Foundation
 public enum OutputFormat: String, Codable, Sendable, CaseIterable {
     case mp4, mov, mkv, webm
     case mp3, m4a, alac, opus, flac, wav, aiff
-    case gif, animatedWebP
+    case gif, animatedWebP, apng
     case jpeg, png, heic, avif, webp, jxl, tiff
 
     public enum Family: String, Sendable, CaseIterable {
@@ -15,7 +15,7 @@ public enum OutputFormat: String, Codable, Sendable, CaseIterable {
         switch self {
         case .mp4, .mov, .mkv, .webm: .video
         case .mp3, .m4a, .alac, .opus, .flac, .wav, .aiff: .audio
-        case .gif, .animatedWebP: .animation
+        case .gif, .animatedWebP, .apng: .animation
         case .jpeg, .png, .heic, .avif, .webp, .jxl, .tiff: .image
         }
     }
@@ -24,6 +24,8 @@ public enum OutputFormat: String, Codable, Sendable, CaseIterable {
         switch self {
         case .alac: "m4a"
         case .animatedWebP: "webp"
+        // Every program that knows no moving ones shows the first picture.
+        case .apng: "png"
         case .jpeg: "jpg"
         default: rawValue
         }

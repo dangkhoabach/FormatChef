@@ -34,6 +34,24 @@ struct ToolProcessTests {
         await #expect(throws: (any Error).self) { try await ToolProcess(URL(fileURLWithPath: "/nowhere/ffmpeg"), arguments: []).run() }
     }
 
+    @Test func oneThatDoesNotListenIsEndedAnyway() async throws {
+        let process = ToolProcess(shell, arguments: ["-c", "trap '' TERM; exec sleep 30"]), started = Date()
+        let task = Task { try await process.run() }
+        try await Task.sleep(for: .milliseconds(200))
+        task.cancel()
+        #expect(try await task.value.succeeded == false && Date().timeIntervalSince(started) < 5)
+    }
+
+    @Test func whatIsWrittenToThePipeArrives() async throws {
+        let pipe = Pipe(), lines = Lines(), text = Data((0..<20_000).map { "\($0)\n" }.joined().utf8)
+        let process = ToolProcess(URL(fileURLWithPath: "/bin/cat"), arguments: [], input: pipe.fileHandleForReading) { lines.append($0) }
+        Thread.detachNewThread {
+            try? pipe.fileHandleForWriting.write(contentsOf: text)
+            try? pipe.fileHandleForWriting.close()
+        }
+        #expect(try await process.run().succeeded && lines.all.count == 20_000 && lines.all.last == "19999")
+    }
+
     @Test func cancellingWakesAndEndsAPausedProcess() async throws {
         let process = ToolProcess(URL(fileURLWithPath: "/bin/sleep"), arguments: ["30"])
         process.pause()
