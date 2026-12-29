@@ -113,8 +113,8 @@ enum Words {
             return [pictures(sequence.pictures.count), size(sequence.pictures.span(sequence.settings.order).size), info.duration.map { length($0) }].compactMap { $0 }.joined(separator: " · ")
         }
         guard job.isJoined else { return summary(info, of: job.source) }
-        let length = info.duration.map { Timecode.text($0, isRough: true) }
-        return [String(localized: "\(job.options.joined.count) files, joined", bundle: AppLocale.bundle, locale: locale), info.video.map { size($0.size) }, length].compactMap { $0 }.joined(separator: " · ")
+        let together = info.duration.map { Timecode.text($0, isRough: true) }
+        return [String(localized: "\(job.options.joined.count) files, joined", bundle: AppLocale.bundle, locale: locale), info.video.map { size($0.size) }, together].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func pictures(_ count: Int) -> String { String(localized: "\(count) pictures", bundle: AppLocale.bundle, locale: locale) }

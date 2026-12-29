@@ -616,8 +616,7 @@ public final class ConversionQueue {
             return job
         }
         jobs += restored
-        let kept = Set(jobs.compactMap { $0.options.sequence?.pictures.id }), lists = lists
-        lists.keepOnly(kept)
+        lists.keepOnly(Set(jobs.compactMap { $0.options.sequence?.pictures.id }))
         read(restored.filter { !$0.isJoined && !$0.isSequence })
         for (job, saved) in zip(restored, saved) {
             guard let chosen = saved.chosen else { continue }

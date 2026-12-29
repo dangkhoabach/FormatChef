@@ -146,7 +146,10 @@ struct Film {
     /// The numbers `Drawn.numbered` put into the pictures, out of the brightness of the film.
     static func numbers(_ file: URL, _ size: PixelSize) async throws -> [Int] {
         let data = [UInt8](try await pixels(file, "gray", filters: "extractplanes=y"))
-        func digit(_ luma: UInt8) -> Int { Int((((Double(luma) - 16) * 255 / 219 - 20) / 30).rounded()) }
+        func digit(_ luma: UInt8) -> Int {
+            let gray = (Double(luma) - 16) * 255 / 219
+            return Int(((gray - 20) / 30).rounded())
+        }
         // Beside the square in the middle, but near enough to be in every shape.
         let across = size.shortSide * 28 / 100
         return stride(from: 0, to: data.count - size.pixels + 1, by: size.pixels).map { start in
