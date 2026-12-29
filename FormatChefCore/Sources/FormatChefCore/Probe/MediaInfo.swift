@@ -63,6 +63,9 @@ public struct VideoStream: Hashable, Codable, Sendable {
 
     public var isHDR: Bool { colorTransfer == "smpte2084" || colorTransfer == "arib-std-b67" }
 
+    /// Whether parts of it can be see-through.
+    var hasAlpha: Bool { pixelFormat.hasPrefix("yuva") || pixelFormat.hasPrefix("gbrap") || ["rgba", "bgra", "argb", "abgr"].contains { pixelFormat.hasPrefix($0) } }
+
     /// HD that doesn't say its matrix is BT.709, as players take it. ffmpeg takes everything unlabelled as BT.601, which only fits smaller films.
     var isUnlabelledHD: Bool {
         colorSpace == "unknown" && !isHDR && pixelFormat.hasPrefix("yuv") && (size.longSide >= 1280 || size.shortSide > 576)

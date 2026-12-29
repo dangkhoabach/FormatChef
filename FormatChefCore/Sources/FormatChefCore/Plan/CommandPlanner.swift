@@ -227,6 +227,7 @@ private struct Command {
 
     mutating func build() throws -> CommandPlan {
         do { extra = try ExtraArguments(settings.ffmpegArguments) } catch { throw ConversionFailure.arguments(error) }
+        if settings.takesFrames, let frames = settings.frames { return try takeFrames(frames) }
         if isJoined {
             for part in options.joined { addInput(part.source, start: part.cut?.start, duration: part.cut?.duration) }
         } else if isSequence {
@@ -262,6 +263,51 @@ private struct Command {
         return CommandPlan(
             arguments: arguments, encodesVideo: size != nil && !copies, copiesVideo: copies,
             duration: duration, outputSize: size, frameRate: frameRate, burnedSubtitles: burned, frames: frames, frameCount: frameCount
+        )
+    }
+
+    /// Pictures out of a film. In place of a file, the pattern of their names goes last; ffmpeg runs in the folder they go into, since a `%` in
+    /// a path would be taken for a number.
+    private mutating func takeFrames(_ frames: FrameSettings) throws -> CommandPlan {
+        guard let video = info.video, settings.accepts(info), !isJoined else { throw ConversionFailure.noVideo }
+        let parts = FramesPlanner.parts(options), isKeys = frames.mode == .keyFrames
+        var seconds = parts.map { $0.reduce(0) { $0 + $1.upperBound - $1.lowerBound } } ?? info.duration
+        // Not every decoder leaves the others out by itself.
+        if isKeys { inputs += ["-skip_frame", "nokey"] }
+        if case .moment(let second) = frames.mode {
+            // At the very end the last frame is still there.
+            let last = info.duration.map { max(0, $0 - 1 / video.frameRate) } ?? .infinity
+            addInput(source, start: second <= info.duration ?? .infinity ? min(second, last) : second, duration: nil)
+            output += ["-frames:v", "1"]
+            seconds = nil
+        } else {
+            addInput(source, start: parts?.first?.lowerBound, duration: parts.map { $0[$0.count - 1].upperBound - $0[0].lowerBound })
+        }
+
+        var filters = CommandPlanner.colors(of: video)
+        if isKeys { filters.append("select='key'") }
+        // The key frames lie seconds apart: nothing of one belongs into the next.
+        if video.isInterlaced { filters.append(isKeys ? "estdif=mode=frame" : "bwdif=mode=send_frame") }
+        filters += FramesPlanner.selection(frames.mode, parts: parts)
+        if let crop = options.crop { filters.append(Self.crop(crop)) }
+        if video.isHDR { filters += toSDRFilters() }
+        let whole = options.crop?.size(in: video.size) ?? video.size, size = ImageConverter.outputSize(of: whole, resize: settings.image.resize)
+        if options.crop != nil || size != video.size || !video.hasSquarePixels { filters += ["scale=\(size.width):\(size.height):flags=lanczos", "setsar=1"] }
+        filters += extra.videoFilters
+        filters += ColorRules.picture(format, of: video, size: size, isDeep: frames.keepsDepth == true && video.bitDepth > 8, isTouched: !extra.videoFilters.isEmpty)
+
+        let encoder = switch format {
+        case .jpeg: ["-c:v", "mjpeg", "-q:v", String(EncoderTable.jpeg(settings.image.quality))]
+        // A stronger setting takes twice as long and saves nothing worth it.
+        case .webp: ["-c:v", "libwebp", "-quality", String(settings.image.quality), "-compression_level", "2"]
+        case .tiff: ["-c:v", "tiff", "-compression_algo", "deflate"]
+        default: ["-c:v", "png", "-compression_level", "1"]
+        }
+        output += ["-map", "0:\(video.index)", "-vf", filters.joined(separator: ","), "-fps_mode", "passthrough"] + encoder
+        let graphics = needsGraphics ? ["-init_hw_device", "videotoolbox=gpu", "-filter_hw_device", "gpu"] : []
+        return CommandPlan(
+            arguments: ["-nostdin", "-hide_banner", "-y"] + graphics + inputs + output + extra.options + ["-nostats", "-progress", "pipe:1", "-f", "image2"],
+            encodesVideo: true, copiesVideo: false, duration: seconds, outputSize: size
         )
     }
 

@@ -12,6 +12,8 @@ public struct ConversionRequest: Sendable {
     public var naming: Naming
     /// The files a film is made of, in their order, when `options` has a sequence.
     public var pictures: [URL]
+    /// Somebody has seen how many pictures will be taken out of the film, and agreed.
+    public var isConfirmed: Bool
 
     public struct Naming: Hashable, Sendable {
         public var template: NameTemplate
@@ -25,13 +27,15 @@ public struct ConversionRequest: Sendable {
         }
     }
 
-    public init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(), folder: URL? = nil, naming: Naming = Naming(), pictures: [URL] = []) {
+    public init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions = FileOptions(), folder: URL? = nil, naming: Naming = Naming(), pictures: [URL] = [], isConfirmed: Bool = false) {
         self.source = source
-        (self.options, self.info) = options.assembled(source, info)
+        // Frames are taken out of the parts where they are: putting the parts together would encode them for nothing.
+        (self.options, self.info) = settings.takesFrames ? (options, info) : options.assembled(source, info)
         self.settings = settings
         self.folder = folder
         self.naming = naming
         self.pictures = pictures
+        self.isConfirmed = isConfirmed
     }
 
     public var destination: URL { folder ?? source.deletingLastPathComponent() }
@@ -70,6 +74,7 @@ public struct ConversionRequest: Sendable {
 }
 
 public struct ConversionResult: Hashable, Sendable {
+    /// The new file, or the folder with the pictures taken out of a film.
     public var file: URL
     public var bytes: Int64
     public var seconds: Double
@@ -79,14 +84,17 @@ public struct ConversionResult: Hashable, Sendable {
     public var breaksOffAt: Double?
     /// Part of the original picture is missing or was written over, and so it is in the new file.
     public var originalIsDamaged: Bool
+    /// How many pictures are in the folder.
+    public var pictureCount: Int?
 
-    public init(file: URL, bytes: Int64, seconds: Double, size: PixelSize? = nil, breaksOffAt: Double? = nil, originalIsDamaged: Bool = false) {
+    public init(file: URL, bytes: Int64, seconds: Double, size: PixelSize? = nil, breaksOffAt: Double? = nil, originalIsDamaged: Bool = false, pictureCount: Int? = nil) {
         self.file = file
         self.bytes = bytes
         self.seconds = seconds
         self.size = size
         self.breaksOffAt = breaksOffAt
         self.originalIsDamaged = originalIsDamaged
+        self.pictureCount = pictureCount
     }
 }
 
@@ -167,6 +175,7 @@ public final class Converter: @unchecked Sendable {
     private var sourcesAreThere: Bool { request.sources.allSatisfy { FileManager.default.fileExists(atPath: $0.path) } }
 
     private func convert(in folder: URL, at temporary: URL, since started: Date) async throws -> ConversionResult {
+        if request.settings.takesFrames { return try await takeFrames(in: folder, by: temporary, since: started) }
         var size: PixelSize?, breaksOffAt: Double?, isDamaged = false
         if request.settings.format.family == .image {
             async let damaged = tools.isDamaged(request.source, format: request.info.formatName)
@@ -425,6 +434,7 @@ public final class Converter: @unchecked Sendable {
     /// without converting: pictures, animations, sound that keeps everything.
     public func estimatedBytes() async throws -> Int64? {
         let settings = request.settings
+        if settings.takesFrames { return try await estimatedFrames().bytes }
         guard let duration = request.duration else { return nil }
         let kept = request.info.fileSize > 0 ? request.info.duration.map { Double(request.info.fileSize) / $0 * duration } : nil
         switch settings.format.family {
@@ -452,6 +462,108 @@ public final class Converter: @unchecked Sendable {
                 return Int64(duration * (Double(picture) + sound * tracks * 1000) / 8)
             }
         }
+    }
+
+    // MARK: - Pictures out of a film
+
+    private func takeFrames(in folder: URL, by temporary: URL, since started: Date) async throws -> ConversionResult {
+        guard tools.arePresent else { throw ConversionFailure.toolMissing }
+        let command = try plan(nil), format = request.settings.format, limit = FramesPlanner.limit(request.info, settings: request.settings, options: request.options)
+        try await checkRoom(in: folder, for: limit, of: command.outputSize)
+        guard mkdir(temporary.path, 0o755) == 0 else { throw ConversionFailure.cannotWrite(folder: folder.path) }
+
+        let name = request.baseName(size: command.outputSize), progress = ProgressReader(command, send: onProgress)
+        let lines = try await run(command.arguments + [FramesPlanner.pattern(name, count: limit, format: format)], in: temporary) { progress.add($0) }
+        lock.withLock { log.lines += lines }
+
+        let (files, bytes) = Self.pictures(in: temporary, format)
+        if Task.isCancelled { throw ConversionFailure.cancelled }
+        guard files > 0 else { throw ConversionFailure.noFrames }
+        // As many as ffmpeg says it wrote, unless arguments of one's own put them all into one file.
+        guard files == progress.last?.frames || request.settings.ffmpegArguments != nil else { throw ConversionFailure.encoder(message: "") }
+
+        // The last picture may be that much before the end without anything being wrong.
+        let step = request.info.video.flatMap { video in request.settings.frames.flatMap { FramesPlanner.step($0.mode, frameRate: video.frameRate) } }
+        let breaksOffAt = step.flatMap { step in progress.last.flatMap { breakingPoint($0.time + step) } }
+        let file = try OutputPlacement.place(temporary, base: name, fileExtension: "", folder: folder)
+        return ConversionResult(file: file, bytes: bytes, seconds: Date().timeIntervalSince(started), size: command.outputSize, breaksOffAt: breaksOffAt, pictureCount: files)
+    }
+
+    /// How many there are, and all their bytes.
+    private static func pictures(in folder: URL, _ format: OutputFormat) -> (files: Int, bytes: Int64) {
+        // Disks that can't hold extended attributes get a second file for them, "._Film-0001.png".
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { !$0.hasPrefix("._") && $0.hasSuffix("." + format.fileExtension) }
+        return (names.count, names.reduce(0) { $0 + fileSize(folder.appendingPathComponent($1)) })
+    }
+
+    /// Before anything is written: whether it fits on the disk, and whether somebody has to agree to so much.
+    private func checkRoom(in folder: URL, for limit: Int?, of size: PixelSize?) async throws {
+        let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
+        // The larger one counts what macOS makes room for; only some disks have it.
+        let free = [values?.volumeAvailableCapacity.map(Int64.init), values?.volumeAvailableCapacityForImportantUsage].compactMap { $0 }.max() ?? .max
+        // No picture is larger than its pixels as they are. Most films are settled by that, without trying anything.
+        let pixel = [.jpeg, .webp].contains(request.settings.format) ? 3 : request.settings.frames?.keepsDepth == true ? 8 : 4, each = Int64((size?.pixels ?? 0) * pixel + 100_000)
+        let fits = { (files: Int) in files <= FrameEstimate.mostFiles && Int64(files) * each <= min(FrameEstimate.mostBytes, free) }
+        if let limit, fits(limit) { return }
+        // Counting takes a moment, trying some of them several times as long.
+        let files = try await countedFrames()
+        if let files, fits(files) { return }
+        let estimate = try await estimatedFrames(files)
+        if let bytes = estimate.bytes, bytes > free { throw ConversionFailure.noRoom(needed: bytes, free: free) }
+        if estimate.isLarge, !request.isConfirmed { throw ConversionFailure.needsConfirmation(files: estimate.files, bytes: estimate.bytes) }
+    }
+
+    /// How many pictures it will be and how large all of them, from a few that are made the same way.
+    public func estimatedFrames() async throws -> FrameEstimate {
+        guard tools.arePresent, sourcesAreThere else { return FrameEstimate(files: nil, bytes: nil) }
+        return try await estimatedFrames(try await countedFrames())
+    }
+
+    /// Nil for scenes, which nobody can count before.
+    private func countedFrames() async throws -> Int? {
+        let info = request.info, parts = FramesPlanner.parts(request.options)
+        guard let frames = request.settings.frames, let video = info.video else { return nil }
+        switch frames.mode {
+        case .scenes: return nil
+        case .moment: return 1
+        case .keyFrames: return try await tools.keyFrameCount(of: request.source, info, in: parts)
+        case .every, .oneIn, .perSecond:
+            // The sound may go on after the picture: the file itself knows better than its length. Halves of an interlaced picture may lie there by themselves.
+            let inFile = parts == nil && !video.isInterlaced ? try await tools.frameCount(of: request.source, stream: video.index) : nil
+            return FramesPlanner.count(info, settings: request.settings, options: request.options, inFile: inFile == 0 ? nil : inFile)
+        }
+    }
+
+    private func estimatedFrames(_ files: Int?) async throws -> FrameEstimate {
+        let info = request.info, settings = request.settings, options = request.options
+        guard let frames = settings.frames, let video = info.video else { return FrameEstimate(files: nil, bytes: nil) }
+        guard let files, files > 0 else { return FrameEstimate(files: files, bytes: nil) }
+        let duration = info.duration ?? Double(files) / video.frameRate
+
+        // Fewer said too little about films whose scenes differ.
+        let count = min(12, files), folder = FileManager.default.temporaryDirectory.appendingPathComponent("FormatChef-\(UUID().uuidString)")
+        var moments = FramesPlanner.samplePoints(count, duration: duration, options: options)
+        if case .moment(let second) = frames.mode { moments = [second] }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var one = settings, whole = options
+        (whole.cut, whole.parts) = (nil, nil)
+        let commands = try moments.enumerated().map { number, moment in
+            one.frames?.mode = .moment(moment)
+            return try CommandPlanner.plan(source: request.source, info: info, settings: one, options: whole, chip: chip).arguments + [FramesPlanner.pattern(String(number), count: 1, format: settings.format)]
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for lane in 0..<4 {
+                group.addTask { [tools] in
+                    for number in stride(from: lane, to: commands.count, by: 4) where !Task.isCancelled {
+                        _ = try? await ToolProcess(tools.ffmpeg, arguments: commands[number], directory: folder).run()
+                    }
+                }
+            }
+        }
+        try Task.checkCancellationAsFailure()
+        let tried = Self.pictures(in: folder, settings.format)
+        return FrameEstimate(files: files, bytes: tried.files > 0 ? tried.bytes * Int64(files) / Int64(tried.files) : nil)
     }
 
     // MARK: - Pictures
@@ -513,7 +625,11 @@ private final class ProgressReader: @unchecked Sendable {
     private var parser = ProgressParser()
     private var pace = Pace()
     /// When it was last said how many pictures went in.
-    private var last = 0.0
+    private var saidAt = 0.0
+    private var report: ProgressParser.Report?
+
+    /// The last thing ffmpeg said about how far it is.
+    var last: ProgressParser.Report? { lock.withLock { report } }
 
     init(_ plan: CommandPlan, send: (@Sendable (ConversionProgress) -> Void)?) {
         self.plan = plan
@@ -523,6 +639,7 @@ private final class ProgressReader: @unchecked Sendable {
     func add(_ line: String) {
         let progress: ConversionProgress? = lock.withLock {
             guard let report = parser.add(line) else { return nil }
+            self.report = report
             return ConversionProgress(report, duration: plan.duration, frameRate: plan.frameRate, pace: &pace, now: ProcessInfo.processInfo.systemUptime)
         }
         if let progress { send?(progress) }
@@ -532,8 +649,8 @@ private final class ProgressReader: @unchecked Sendable {
         guard let duration = plan.duration else { return }
         let progress: ConversionProgress? = lock.withLock {
             let now = ProcessInfo.processInfo.systemUptime
-            guard now - last >= 0.5 else { return nil }
-            last = now
+            guard now - saidAt >= 0.5 else { return nil }
+            saidAt = now
             let report = ProgressParser.Report(time: duration * Double(pictures) / Double(all), bytes: 0, isLast: false)
             var progress = ConversionProgress(report, duration: duration, pace: &pace, now: now)
             progress.expectedBytes = nil

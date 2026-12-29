@@ -134,9 +134,12 @@ public struct ConversionSettings: Hashable, Codable, Sendable {
         fit()
     }
 
+    /// Pictures out of a film, rather than a picture out of a picture.
+    public var takesFrames: Bool { format.family == .image && frames != nil }
+
     /// Whether a file of that kind can become what is asked for.
     public func accepts(_ info: MediaInfo) -> Bool {
-        if format.family == .image, frames != nil { return info.video != nil && info.pictureCount == nil }
+        if takesFrames { return FramesPlanner.formats.contains(format) && info.video != nil && info.pictureCount == nil }
         // Pictures have to be encoded, and once: there is no film yet to leave as it is or to try sizes on.
         if info.pictureCount != nil, format.family == .video {
             if video.codec == .copy { return false }

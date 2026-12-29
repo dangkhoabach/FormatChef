@@ -104,6 +104,7 @@ public final class ConversionJob: Identifiable {
     public var fits: Bool {
         // Files that differ can't go into one as they are, and neither can parts that start anywhere.
         if isJoined || options.parts != nil, settings.format.family == .video, settings.video.codec == .copy { return false }
+        if isJoined, settings.takesFrames { return false }
         return info.map(settings.accepts) ?? false
     }
 
@@ -113,7 +114,8 @@ public final class ConversionJob: Identifiable {
         switch settings.format.family {
         case .animation: return true
         case .video: return !CommandPlanner.keepsVideo(info, settings: settings, options: options)
-        case .audio, .image: return false
+        case .image: return settings.takesFrames
+        case .audio: return false
         }
     }
 

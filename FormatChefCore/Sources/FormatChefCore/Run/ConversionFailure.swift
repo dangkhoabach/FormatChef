@@ -10,6 +10,12 @@ public enum ConversionFailure: Error, Hashable, Sendable {
     case picture(name: String)
     /// The film has more or fewer frames than it should.
     case frames(written: Int, expected: Int)
+    /// None of the film's frames is among those asked for.
+    case noFrames
+    /// Taking pictures out of the film writes so much that somebody has to agree first.
+    case needsConfirmation(files: Int?, bytes: Int64?)
+    /// The pictures would need more than the disk has left.
+    case noRoom(needed: Int64, free: Int64)
     /// Playlists and manifests, which only point at other files.
     case pointsAtOtherFiles
     case sourceMissing

@@ -36,6 +36,12 @@ enum EncoderTable {
         switch quality { case .low: 0; case .standard: 2; case .high: 2; case .best: 3 }
     }
 
+    /// ffmpeg's `-q:v` for JPEG, 2 to 31 and lower is better, that looks like ImageIO's quality from 1 to 100.
+    static func jpeg(_ quality: Int) -> Int {
+        let quality = Double(min(100, max(1, quality)))
+        return min(31, max(2, Int((10 * (quality < 50 ? 50 / quality : 2 - quality / 50)).rounded())))
+    }
+
     /// Bits a second for Intel Macs, in place of a quality: so many bits for each pixel of each frame.
     /// Larger pictures need fewer bits per pixel, hence the power.
     static func bitRate(_ quality: VideoQuality, codec: VideoCodec, size: PixelSize, frameRate: Double) -> Int {

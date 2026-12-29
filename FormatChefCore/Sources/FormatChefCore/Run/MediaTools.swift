@@ -137,9 +137,21 @@ public struct MediaTools: Sendable {
     /// Read only after waiting for it.
     private final class Answer: @unchecked Sendable { var value = false }
 
+    /// How many of the frames the film keeps whole lie in those parts of it, counted from its start.
+    func keyFrameCount(of file: URL, _ info: MediaInfo, in parts: [Range<Double>]?) async throws -> Int {
+        try await output(ffprobe, [
+            "-v", "error", "-protocol_whitelist", "file,pipe,fd", "-select_streams", info.video.map { String($0.index) } ?? "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", file.path,
+        ]).count { line in
+            let values = line.split(separator: ",")
+            guard values.count > 1, values[1].contains("K") else { return false }
+            guard let parts, let second = Double(values[0]) else { return true }
+            return parts.contains { $0.contains(second - info.startTime) }
+        }
+    }
+
     /// How many frames the film in the file has.
-    func frameCount(of file: URL) async throws -> Int {
-        let common = ["-v", "error", "-protocol_whitelist", "file,pipe,fd", "-select_streams", "v:0", "-of", "csv=p=0"]
+    func frameCount(of file: URL, stream: Int? = nil) async throws -> Int {
+        let common = ["-v", "error", "-protocol_whitelist", "file,pipe,fd", "-select_streams", stream.map(String.init) ?? "v:0", "-of", "csv=p=0"]
         // MP4 and MOV say so themselves; elsewhere they are counted.
         if let count = try await output(ffprobe, common + ["-show_entries", "stream=nb_frames", file.path]).first.flatMap({ Int($0) }) { return count }
         return try await output(ffprobe, common + ["-count_packets", "-show_entries", "stream=nb_read_packets", file.path]).first.flatMap { Int($0) } ?? 0

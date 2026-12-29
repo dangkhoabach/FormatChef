@@ -17,6 +17,11 @@ public struct FrameSettings: Hashable, Codable, Sendable {
     }
 
     public var mode: Mode
+    /// 16 bits a colour where the film has more than 8; PNG and TIFF only.
+    public var keepsDepth: Bool?
 
-    public init(mode: Mode = .every) { self.mode = mode }
+    public init(mode: Mode = .every, keepsDepth: Bool? = nil) {
+        self.mode = mode
+        self.keepsDepth = keepsDepth
+    }
 }

@@ -2966,6 +2966,36 @@
         }
       }
     },
+    "The pictures need about %@, and only %@ are free.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các ảnh cần khoảng %@, mà ổ đĩa chỉ còn trống %@."
+          }
+        }
+      }
+    },
+    "There is no frame in what was chosen of this film.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đoạn đã chọn của phim này không có khung hình nào."
+          }
+        }
+      }
+    },
+    "This would write a great many pictures. Look at how many, then start it yourself.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Việc này sẽ ghi rất nhiều ảnh. Hãy xem số ảnh rồi tự bấm chạy."
+          }
+        }
+      }
+    },
     "TIFF": {
       "localizations": {
         "vi": {

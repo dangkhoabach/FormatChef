@@ -75,7 +75,7 @@ public struct ConversionProgress: Hashable, Sendable {
             fraction: report.isLast ? 1 : fraction, speed: pace.speed ?? report.speed,
             secondsLeft: report.isLast ? 0 : duration.flatMap { duration in pace.speed.map { max(0, duration - time) / $0 } },
             // The first seconds say little about the rest.
-            expectedBytes: fraction >= 0.05 ? Int64(Double(report.bytes) / fraction) : nil
+            expectedBytes: fraction >= 0.05 && report.bytes > 0 ? Int64(Double(report.bytes) / fraction) : nil
         )
     }
 }
