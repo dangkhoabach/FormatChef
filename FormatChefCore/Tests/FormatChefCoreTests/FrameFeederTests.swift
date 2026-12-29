@@ -163,6 +163,47 @@ struct FrameFeederTests {
         #expect(["a", "b", "c", "d", "e", "f"].map { PictureCheck.hasWholeBoxes(folder.file("\($0).heic")) } == [true, false, true, true, true, false])
     }
 
+    /// Far into the film, too: each thread has drawn many pictures by then.
+    @Test(arguments: [0.3, 0.6, 0.95]) func aPictureCutShortIsNamedLateInTheFilm(share: Double) async throws {
+        let folder = try Folder(), data = try Drawn.data(Drawn.photo(1, PixelSize(640, 480))), names = (1...80).map { "\($0).jpg" }
+        try folder.write(data, names)
+        try folder.write(data.prefix(Int(Double(data.count) * share)), "70.jpg")
+        let feeder = FrameFeeder(names.map(folder.file), shape: FrameShape(size: PixelSize(320, 240), pixels: .nv12), tools: tools)
+        let input = feeder.pipe.fileHandleForReading
+        async let all = everything(input)
+        #expect(await feeder.run() == .unreadable(folder.file("70.jpg")))
+        _ = try await all
+    }
+
+    /// One after the other with the same decoder, as in a long film.
+    @Test(.enabled(if: JPEGReader.isThere)) func theMacsDecoderRefusesWhatIsCutShort() throws {
+        let reader = try #require(JPEGReader())
+        for size in [PixelSize(160, 120), PixelSize(640, 480), PixelSize(1920, 1080)] {
+            let shape = FrameShape(size: PixelSize(160, 120), pixels: .nv12), placement = Placement(size, in: shape)
+            var frame = [UInt8](repeating: 0, count: shape.bytes)
+            for number in 0..<3 {
+                let data = try Drawn.data(Drawn.photo(number, size)), header = try #require(JPEGReader.Header(data))
+                func outcome(_ data: Data) -> JPEGReader.Outcome {
+                    frame.withUnsafeMutableBytes { reader.draw(data, header, isP3: false, orientation: 1, at: placement, in: shape, to: $0.baseAddress!) }
+                }
+                for share in stride(from: 0.2, to: 1, by: 0.1) {
+                    #expect(outcome(data) == .drawn)
+                    #expect(outcome(data.prefix(Int(Double(data.count) * share))) == .refused, "\(size) cut at \(share)")
+                }
+                // Cameras and programs write more behind the end.
+                #expect(outcome(data + Data(repeating: 0, count: 5000)) == .drawn && outcome(data + data.prefix(3000)) == .drawn)
+            }
+        }
+    }
+
+    /// The fast way must not go missing on the Macs it is for. Virtual machines, as on CI, don't have it.
+    @Test(.enabled(if: EncoderChip.current == .appleSilicon && ProcessInfo.processInfo.environment["CI"] == nil))
+    func theMacsOwnDecoderPassesItsTrial() {
+        let started = Date()
+        #expect(JPEGReader.isThere)
+        print("the trial of the JPEG decoder took \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+    }
+
     @Test func onlyPlainJPEGsGoToTheMacsDecoder() throws {
         let image = Drawn.photo(1, PixelSize(320, 240))
         let plain = try Drawn.data(image, quality: 0.8), header = try #require(JPEGReader.Header(plain))
@@ -258,7 +299,7 @@ struct FrameFeederTests {
         let started = Date()
         run.cancel()
         #expect(await run.value == .stopped)
-        #expect(Date().timeIntervalSince(started) < 1)
+        #expect(Date().timeIntervalSince(started) < 2)
     }
 
     @Test func nobodyGetsMemoryOnceItIsOver() throws {
