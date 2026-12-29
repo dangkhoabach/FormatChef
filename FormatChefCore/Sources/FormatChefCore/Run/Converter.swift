@@ -172,7 +172,10 @@ public final class Converter: @unchecked Sendable {
                 size = command.outputSize
             }
             // A file that can't be read back is no result, whatever ffmpeg's exit code says.
-            guard let written = try? await tools.probe(temporary) else {
+            var written = try? await tools.probe(temporary)
+            // A film in which nothing moves is a WebP of one picture, which ffprobe takes for no film.
+            if written == nil, request.settings.format == .animatedWebP { written = ImageConverter.inspect(temporary) }
+            guard let written else {
                 throw Task.isCancelled ? ConversionFailure.cancelled : .encoder(message: "")
             }
             if request.settings.format.family != .animation {
@@ -181,7 +184,7 @@ public final class Converter: @unchecked Sendable {
                 breaksOffAt = breakingPoint(duration)
             }
             // One's own arguments may change the size.
-            if request.settings.ffmpegArguments != nil, size != nil { size = written.video?.size ?? size }
+            if request.settings.ffmpegArguments != nil, size != nil { size = written.video?.size ?? written.imageSize ?? size }
         }
         if Task.isCancelled { throw ConversionFailure.cancelled }
         let bytes = Self.fileSize(temporary)

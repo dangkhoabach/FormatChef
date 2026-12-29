@@ -62,6 +62,66 @@ struct EndToEndTests {
         #expect(CGImageSourceGetCount(picture) == 15)
     }
 
+    /// Pictures that are all the same become one in a WebP, which is a result like any other.
+    @Test(arguments: ["gif", "animated-webp"])
+    func aFilmInWhichNothingMovesIsConvertedToo(id: String) async throws {
+        let folder = try Folder()
+        let clip = folder.file("still.mp4"), moving = folder.file("moving.mp4")
+        try await makeClip(clip, source: "color")
+        try await makeClip(moving, seconds: 1)
+        for (source, options) in [(clip, FileOptions()), (moving, FileOptions(cut: TimeRangeCut(start: 0.5, end: 0.52)))] {
+            let converter = Converter(ConversionRequest(source: source, info: try await tools.inspect(source), settings: Preset.builtIn(id)!.settings, options: options), tools: tools, temporaryFiles: folder.temporaryFiles)
+            let result = try await converter.run()
+            let picture = try #require(CGImageSourceCreateWithURL(result.file as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+            #expect(PixelSize(picture.width, picture.height) == result.size && result.bytes > 0)
+        }
+    }
+
+    /// One plain red, coded with that matrix and labelled with it or not, comes out as that red: in the pictures the app shows and in moving pictures.
+    @Test(arguments: [
+        ("1920x1080", "bt709", true), ("1920x1080", "bt709", false), ("1920x1080", "smpte170m", true), ("640x360", "smpte170m", true), ("640x360", "smpte170m", false),
+    ])
+    func coloursStayTheSame(size: String, matrix: String, isLabelled: Bool) async throws {
+        let folder = try Folder()
+        let clip = folder.file("red.mp4"), other = folder.file("other.mp4")
+        try await makeRed(clip, size: size, matrix: matrix, isLabelled: isLabelled)
+        let info = try await tools.inspect(clip)
+        #expect(info.video?.colorSpace == (isLabelled ? matrix : "unknown"))
+        try expectRed(try #require(await tools.frames(of: clip, info: info, at: [0.5], height: 120).first).image, "preview")
+        // Joined with a film of the other kind, whose colours have to stay too.
+        try await makeRed(other, size: matrix == "bt709" ? "640x360" : "1280x534", matrix: matrix == "bt709" ? "smpte170m" : "bt709", isLabelled: false)
+        let parts = [JoinedPart(source: clip, info: info), JoinedPart(source: other, info: try await tools.inspect(other))]
+        for id in ["gif", "animated-webp"] {
+            for joined in [[], parts] {
+                let converter = Converter(ConversionRequest(source: clip, info: info, settings: Preset.builtIn(id)!.settings, options: FileOptions(joined: joined)), tools: tools, temporaryFiles: folder.temporaryFiles)
+                let result = try await converter.run()
+                let picture = try #require(CGImageSourceCreateWithURL(result.file as CFURL, nil))
+                for frame in [0, CGImageSourceGetCount(picture) - 1] {
+                    try expectRed(try #require(CGImageSourceCreateImageAtIndex(picture, frame, nil)), "\(id) \(joined.count) \(frame)")
+                }
+            }
+        }
+    }
+
+    func makeRed(_ file: URL, size: String, matrix: String, isLabelled: Bool) async throws {
+        let label = isLabelled ? "colorspace=\(matrix):color_primaries=\(matrix):color_trc=bt709" : "colorspace=unknown:color_primaries=unknown:color_trc=unknown"
+        // Something moves at the top, or WebP would keep a single picture.
+        let exit = try await ToolProcess(tools.ffmpeg, arguments: [
+            "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=0xc93c27:size=\(size):rate=10:duration=1,format=gbrp[red];testsrc2=size=160x90:rate=10:duration=1,format=gbrp[top];[red][top]overlay=format=gbrp",
+            "-vf", "scale=out_color_matrix=\(matrix):out_range=tv,format=yuv420p,setparams=\(label)", "-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "4M", file.path,
+        ]).run()
+        try #require(exit.succeeded, "\(exit.errorLines)")
+    }
+
+    func expectRed(_ image: CGImage, _ what: String) throws {
+        let middle = try #require(image.cropping(to: CGRect(x: image.width / 2, y: image.height / 2, width: 1, height: 1)))
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.draw(middle, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        // The wrong matrix is off by 12 to 14 in red and green.
+        #expect(zip(pixel, [0xc9, 0x3c, 0x27]).allSatisfy { abs(Int($0) - $1) <= 5 }, "\(what): \(pixel.prefix(3))")
+    }
+
     @Test(arguments: [("mpeg2video", "mpg"), ("mpeg4", "avi"), ("wmv2", "wmv"), ("flv1", "flv"), ("libvpx", "webm"), ("libsvtav1", "mkv")])
     func whatMacOSCannotOpenIsReadToo(codec: String, fileExtension: String) async throws {
         let folder = try Folder()

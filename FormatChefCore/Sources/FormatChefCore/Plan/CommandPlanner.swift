@@ -119,6 +119,9 @@ public enum CommandPlanner {
 
     // MARK: - The picture
 
+    /// Goes before everything that turns a film into a still or moving picture.
+    static func colors(of video: VideoStream) -> [String] { video.isUnlabelledHD ? ["setparams=colorspace=bt709"] : [] }
+
     /// The size to write: at most `maxShortSide` on the short side, never larger than the picture, and even, which
     /// the encoders ask for.
     public static func outputSize(of size: PixelSize, maxShortSide: Int?, rotation: Int = 0) -> PixelSize {
@@ -251,7 +254,8 @@ private struct Command {
         let sampleRate = track?.sampleRate ?? 48_000
         for (number, part) in options.joined.enumerated() {
             if let size, let video = part.info.video {
-                var filters = video.isInterlaced ? ["bwdif=mode=send_frame"] : []
+                var filters = format.family == .animation ? CommandPlanner.colors(of: video) : []
+                if video.isInterlaced { filters.append("bwdif=mode=send_frame") }
                 filters.append("fps=\(Self.rate(frameRate))")
                 if let crop = part.crop { filters.append(Self.crop(crop)) }
                 let shape = part.crop?.size(in: video.size) ?? video.size
@@ -425,6 +429,7 @@ private struct Command {
         if isJoined {
             join(size: size, frameRate: frameRate / speed, toSDR: true, withSound: false)
         } else {
+            filters += CommandPlanner.colors(of: video)
             if video.isInterlaced { filters.append("bwdif=mode=send_frame") }
             if frameRate / speed < video.frameRate - 0.01 { filters.append("fps=\(Self.rate(frameRate / speed))") }
             if let crop { filters.append(Self.crop(crop)) }
@@ -437,7 +442,8 @@ private struct Command {
             // The 256 colours are picked from the clip itself.
             graph.append("\(isJoined ? "[picture]" : "[0:\(video.index)]")\((filters + ["split"]).joined(separator: ","))[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
         } else {
-            mapPicture(video.index, filters.isEmpty ? ["null"] : filters)
+            // WebP has no label for its colours: they are always BT.601.
+            mapPicture(video.index, filters + ["scale=out_color_matrix=bt601:out_range=tv"])
             output += ["-c:v", "libwebp_anim", "-quality", "75", "-compression_level", "4"]
         }
         output += ["-loop", "0"]

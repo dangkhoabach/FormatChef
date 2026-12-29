@@ -171,4 +171,15 @@ struct PlanTests {
             }
         }
     }
+
+    @Test func onlyHDThatDoesNotSayItsColoursIsGivenThem() {
+        func isLabelled(_ size: PixelSize, _ colorSpace: String?, transfer: String? = nil, pixelFormat: String = "yuv420p") -> Bool {
+            !CommandPlanner.colors(of: VideoStream(codec: "h264", size: size, pixelFormat: pixelFormat, colorTransfer: transfer, colorSpace: colorSpace)).isEmpty
+        }
+        for size in [PixelSize(1920, 1080), PixelSize(1280, 534), PixelSize(960, 720), PixelSize(720, 1280)] { #expect(isLabelled(size, "unknown"), "\(size)") }
+        for size in [PixelSize(640, 360), PixelSize(1024, 576), PixelSize(480, 720)] { #expect(!isLabelled(size, "unknown"), "\(size)") }
+        let hd = PixelSize(1920, 1080)
+        #expect(!isLabelled(hd, "smpte170m") && !isLabelled(hd, nil))
+        #expect(!isLabelled(hd, "unknown", transfer: "arib-std-b67") && !isLabelled(hd, "unknown", pixelFormat: "bgra"))
+    }
 }

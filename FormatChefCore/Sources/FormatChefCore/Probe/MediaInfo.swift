@@ -32,6 +32,8 @@ public struct VideoStream: Hashable, Codable, Sendable {
     public var pixelFormat: String
     /// "smpte2084" (PQ) and "arib-std-b67" (HLG) are HDR.
     public var colorTransfer: String?
+    /// The matrix the colours are coded with, "unknown" when the file doesn't say; nothing where nobody asked, as in lists saved by older versions.
+    public var colorSpace: String?
     public var isInterlaced: Bool
     public var hasSquarePixels: Bool
     /// The turn stored in the file, which players apply; 0, 90, 180 or 270.
@@ -40,7 +42,7 @@ public struct VideoStream: Hashable, Codable, Sendable {
 
     public init(
         index: Int = 0, codec: String, size: PixelSize, frameRate: Double = 30, bitDepth: Int = 8, pixelFormat: String = "yuv420p",
-        colorTransfer: String? = nil, isInterlaced: Bool = false, hasSquarePixels: Bool = true, rotation: Int = 0, bitRate: Int? = nil
+        colorTransfer: String? = nil, colorSpace: String? = nil, isInterlaced: Bool = false, hasSquarePixels: Bool = true, rotation: Int = 0, bitRate: Int? = nil
     ) {
         self.index = index
         self.codec = codec
@@ -49,6 +51,7 @@ public struct VideoStream: Hashable, Codable, Sendable {
         self.bitDepth = bitDepth
         self.pixelFormat = pixelFormat
         self.colorTransfer = colorTransfer
+        self.colorSpace = colorSpace
         self.isInterlaced = isInterlaced
         self.hasSquarePixels = hasSquarePixels
         self.rotation = rotation
@@ -56,6 +59,11 @@ public struct VideoStream: Hashable, Codable, Sendable {
     }
 
     public var isHDR: Bool { colorTransfer == "smpte2084" || colorTransfer == "arib-std-b67" }
+
+    /// HD that doesn't say its matrix is BT.709, as players take it. ffmpeg takes everything unlabelled as BT.601, which only fits smaller films.
+    var isUnlabelledHD: Bool {
+        colorSpace == "unknown" && !isHDR && pixelFormat.hasPrefix("yuv") && (size.longSide >= 1280 || size.shortSide > 576)
+    }
 }
 
 public struct AudioStream: Hashable, Codable, Sendable, Identifiable {

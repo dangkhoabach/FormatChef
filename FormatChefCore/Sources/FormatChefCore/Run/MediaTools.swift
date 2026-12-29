@@ -94,6 +94,8 @@ public struct MediaTools: Sendable {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FormatChef-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        // JPEG has no label for its colours: they are always BT.601.
+        let filters = CommandPlanner.colors(of: video) + ["scale=-2:\(height):out_color_matrix=bt601:out_range=pc", "format=yuvj420p"]
         var frames: [(Double, CGImage)] = []
         for (number, time) in times.enumerated() {
             guard !Task.isCancelled else { break }
@@ -101,7 +103,7 @@ public struct MediaTools: Sendable {
             // A single seek and one frame: far quicker than decoding up to it.
             _ = try? await ToolProcess(ffmpeg, arguments: [
                 "-nostdin", "-hide_banner", "-v", "error", "-y", "-ss", CommandPlanner.seconds(time), "-protocol_whitelist", "file,pipe,fd",
-                "-i", file.path, "-map", "0:\(video.index)", "-frames:v", "1", "-vf", "scale=-2:\(height),format=yuvj420p", "-c:v", "mjpeg", "-q:v", "4", "-f", "image2", "-update", "1", picture.path,
+                "-i", file.path, "-map", "0:\(video.index)", "-frames:v", "1", "-vf", filters.joined(separator: ","), "-c:v", "mjpeg", "-q:v", "4", "-f", "image2", "-update", "1", picture.path,
             ]).run()
             guard let source = CGImageSourceCreateWithURL(picture as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { continue }
