@@ -239,9 +239,12 @@ struct QueueTests {
         try Data("no sound".utf8).write(to: folder.file("bad.wav"))
         var times = 0
         queue.onChange = { times += 1 }
+        let start = ContinuousClock.now
         let jobs = queue.add(names.map(folder.file) + [folder.file("bad.wav")])
         try await until { queue.sum.ready == 300 && !queue.sum.isReading }
-        #expect(queue.sum.failed == [jobs[300].id] && times < 150)
+        #expect(queue.sum.failed == [jobs[300].id])
+        // With 301 files 7 milliseconds lie between two counts at least; a slow Mac has time for more of them.
+        #expect(Double(times) <= (ContinuousClock.now - start) / .milliseconds(7) + 1)
         queue.start()
         #expect(queue.isWorking)
         try await until { queue.sum.finished.count == 300 }
