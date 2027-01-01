@@ -273,7 +273,11 @@ struct NothingLostTests {
         let width = try #require(layout[kCGImagePropertyWidth] as? Int), height = try #require(layout[kCGImagePropertyHeight] as? Int), row = try #require(layout[kCGImagePropertyBytesPerRow] as? Int)
         let notes = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])?[kCGImagePropertyMakerAppleDictionary] as? [String: Any]
         #expect(notes?["33"] != nil, "without it the map has no strength")
-        return (PixelSize(width, height), [(1, 1), (3, 1), (1, 3), (3, 3)].map { x, y in Int(data[height * y / 4 * row + width * x / 4]) / 200 })
+        func isBright(_ x: Int, _ y: Int) -> Int {
+            let line = height * y / 4, column = width * x / 4
+            return data[line * row + column] >= 200 ? 1 : 0
+        }
+        return (PixelSize(width, height), [isBright(1, 1), isBright(3, 1), isBright(1, 3), isBright(3, 3)])
     }
 
     @Test func aPhotoStaysAsBrightAsItWas() throws {
