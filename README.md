@@ -39,7 +39,8 @@ else to install, and nothing leaves your Mac.
 - **Sound.** To MP3, M4A (AAC or ALAC), Opus, FLAC, WAV, AIFF, OGG, WavPack, AC3 and ringtones for
   iPhone. Change or remove the cover of a song without encoding its sound again. In a video, keep
   every track, one of them, none, or put another file's sound in. Quiet and loud files can be brought
-  to the same loudness: −14, −16 or −23 LUFS.
+  to the same loudness: −14, −16 or −23 LUFS. Sound for 7.1 speakers becomes 5.1 in AAC and ALAC,
+  which have no place for speakers at the sides; Opus, OGG, FLAC and WavPack keep all eight.
 - **Subtitles.** Add SRT, ASS or VTT as a track, or draw it onto the picture. Turn one into another, or
   take them out of a film. Old encodings of Vietnamese are recognised.
 - **Moving and still pictures.** Parts of a video as GIF, animated WebP or APNG. Pictures in batches
@@ -76,7 +77,8 @@ else to install, and nothing leaves your Mac.
   converted with the preset you chose. In Finder there is a Quick Action, and in the Shortcuts app
   there are the actions Convert Files and Make Video from Pictures.
 - **In Terminal.** `formatchef *.heic --to jpg --quality 90` uses the same presets and programs as the
-  window. Settings shows the one line that puts it in your path, and `formatchef --help` the rest.
+  window, and `formatchef film.mkv --to jpg --at 1:30` takes one picture out of a film. Settings
+  shows the one line that puts it in your path, and `formatchef --help` the rest.
 
 Originals are never changed, moved or deleted, and a file that is already there is never replaced:
 the new one gets a number. It can have the dates of the original. A damaged original is converted as

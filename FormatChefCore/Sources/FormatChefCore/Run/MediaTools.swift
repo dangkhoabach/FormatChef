@@ -104,10 +104,10 @@ public struct MediaTools: Sendable {
         for (number, time) in times.enumerated() {
             guard !Task.isCancelled else { break }
             let picture = folder.appendingPathComponent("\(number).jpg")
-            // A single seek and one frame: far quicker than decoding up to it.
-            _ = try? await ToolProcess(ffmpeg, arguments: [
-                "-nostdin", "-hide_banner", "-v", "error", "-y", "-ss", CommandPlanner.seconds(time), "-protocol_whitelist", "file,pipe,fd",
-                "-i", file.path, "-map", "0:\(video.index)", "-frames:v", "1", "-vf", filters.joined(separator: ","), "-c:v", "mjpeg", "-q:v", "4", "-f", "image2", "-update", "1", picture.path,
+            // A single seek and one frame: far quicker than decoding up to it, which is all there is for a file that can't be searched.
+            let seek = ["-ss", CommandPlanner.seconds(time)]
+            _ = try? await ToolProcess(ffmpeg, arguments: ["-nostdin", "-hide_banner", "-v", "error", "-y"] + (info.canBeSearched ? seek : []) + [
+                "-protocol_whitelist", "file,pipe,fd", "-i", file.path] + (info.canBeSearched ? [] : seek) + ["-map", "0:\(video.index)", "-frames:v", "1", "-vf", filters.joined(separator: ","), "-c:v", "mjpeg", "-q:v", "4", "-f", "image2", "-update", "1", picture.path,
             ]).run()
             guard let source = CGImageSourceCreateWithURL(picture as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { continue }

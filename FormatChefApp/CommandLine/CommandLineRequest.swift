@@ -17,6 +17,10 @@ struct CommandLineRequest: Equatable {
     var bitRate: Int?
     var size: Int?
     var under: Int64?
+    /// The second of a video that becomes a picture.
+    var moment: Double?
+    /// Which of a file's subtitles, counted from 1.
+    var track: Int?
     var keepsDates = false
     var agrees = false
     var isQuiet = false
@@ -48,6 +52,11 @@ struct CommandLineRequest: Equatable {
                 let text = try value()
                 guard let bytes = Self.bytes(text) else { throw Mistake(message: "--under needs a size such as 10MB or 500KB, not “\(text)”.") }
                 under = bytes
+            case "--at":
+                let text = try value()
+                guard let second = Timecode.seconds(text) else { throw Mistake(message: "--at needs a time such as 90 or 1:30, not “\(text)”.") }
+                moment = second
+            case "--track": track = try number()
             case "--keep-dates": keepsDates = true
             case "-y", "--yes": agrees = true
             case "--quiet": isQuiet = true
@@ -80,21 +89,34 @@ struct CommandLineRequest: Equatable {
         return OutputFormat.allCases.filter { $0.rawValue.lowercased() == name || $0.fileExtension == name && $0 != .apng && $0 != .alac }
     }
 
+    /// The preset asked for by name; nil when none was. A name nobody knows is typed wrong, whatever the files are.
+    func named(among presets: [Preset]) throws -> Preset? {
+        guard let preset else { return nil }
+        guard let known = presets.first(where: { $0.id == preset }) ?? presets.first(where: { $0.name.localizedCaseInsensitiveCompare(preset) == .orderedSame }) else {
+            throw Mistake(message: "There is no preset “\(preset)”. formatchef --list shows them.")
+        }
+        return known
+    }
+
     /// The settings for one file, or what is wrong with the choice.
     func settings(for info: MediaInfo, presets: [Preset], usual: Preset) throws -> Preset {
-        var chosen = usual
+        var chosen = try named(among: presets) ?? usual
         if let format {
+            let named = Self.formats(format)
             // "webp" is a moving one only for what moves.
-            guard let format = Self.formats(format).first(where: { $0.accepts(info) }) else { throw Mistake(message: "it can't become \(format.uppercased())") }
-            chosen = Self.preset(for: format)
-        } else if let preset {
-            guard let known = presets.first(where: { $0.id == preset }) ?? presets.first(where: { $0.name.localizedCaseInsensitiveCompare(preset) == .orderedSame }) else {
-                throw Mistake(message: "There is no preset “\(preset)”. formatchef --list shows them.")
+            if let fitting = named.first(where: { $0.accepts(info) }) {
+                chosen = Self.preset(for: fitting)
+            } else if let picture = named.first(where: FramesPlanner.formats.contains), info.video != nil, info.pictureCount == nil {
+                // What moves gives one picture of itself. Its first moments are often black.
+                let second = moment ?? min(5, (info.duration ?? 0) / 2).rounded(.down)
+                chosen = Preset(id: picture.rawValue, name: picture.name, settings: ConversionSettings(format: picture, image: ImageSettings(quality: 90), frames: FrameSettings(mode: .moment(second))))
+            } else {
+                throw Mistake(message: "it can't become \(format.uppercased())")
             }
-            chosen = known
         }
         var settings = chosen.settings
         guard settings.accepts(info) else { throw Mistake(message: "it can't become \(settings.format.name)") }
+        if moment != nil, settings.frames?.mode != moment.map({ .moment($0) }) { throw Mistake(message: "--at is for a picture out of a video: --to jpg, png, tiff") }
         let family = settings.format.family
         if let quality {
             if let words = VideoQuality(rawValue: quality), family == .video { settings.video.rate = .quality(words) } else if let number = Int(quality), family == .image { settings.image.quality = number } else {
@@ -120,6 +142,15 @@ struct CommandLineRequest: Equatable {
         // What was asked for besides has to be done, also to a film that would fit as it is.
         if quality != nil || size != nil || under != nil { settings.video.keepsMatchingVideo = false }
         return settings == chosen.settings ? chosen : Preset(id: chosen.id, name: chosen.name, settings: settings)
+    }
+
+    /// ffmpeg's number of the subtitles asked for with --track; nil for the first there are.
+    func subtitleTrack(of info: MediaInfo, for settings: ConversionSettings) throws -> Int? {
+        guard let track else { return nil }
+        guard settings.format.family == .subtitles else { throw Mistake(message: "--track is for subtitles: --to srt, vtt, ass") }
+        guard track <= info.subtitles.count else { throw Mistake(message: "it has \(info.subtitles.count == 1 ? "one subtitle track" : "\(info.subtitles.count) subtitle tracks"), not \(track)") }
+        guard info.subtitles[track - 1].isText else { throw Mistake(message: "its subtitle track \(track) is pictures of text, which can't become \(settings.format.name)") }
+        return info.subtitles[track - 1].index
     }
 
     private static func preset(for format: OutputFormat) -> Preset {

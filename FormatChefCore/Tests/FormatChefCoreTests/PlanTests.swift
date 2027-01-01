@@ -82,6 +82,15 @@ struct PlanTests {
         let older = try plan("older-devices", film)
         #expect(older.value("-ac:a:0") == "2" && older.value("-b:a:0") == "160k")
         #expect(try plan("mp3", film).value("-ac:a") == "2")
+        // The Mac's AAC and Apple Lossless have no 7.1 with speakers at the sides: what ffmpeg picks in its place has no subwoofer.
+        let wide = MediaInfo.film(audio: [AudioStream(codec: "truehd", channels: 8, layout: "7.1")]), sound = MediaInfo(kind: .audio, audio: [AudioStream(index: 0, codec: "flac", channels: 8, layout: "7.1")])
+        #expect(try plan("plays-everywhere", wide).value("-ch_layout:a:0") == "5.1(side)" && plan("m4a", sound).value("-ch_layout:a") == "5.1(side)" && plan("alac", sound).value("-ch_layout:a") == "5.1")
+        #expect(try plan("flac", sound).value("-ch_layout:a") == nil && plan("opus", sound).value("-ch_layout:a") == nil && plan("m4a", sound) { $0.audio.channels = 2 }.value("-ch_layout:a") == nil)
+        // One it has a place for stays as it is, and so does one of a list saved before layouts were read.
+        for layout in ["5.1", "5.1(side)", "6.1", "7.1(wide)", "stereo", nil] {
+            #expect(try plan("m4a", MediaInfo(kind: .audio, audio: [AudioStream(index: 0, codec: "flac", channels: 6, layout: layout)])).value("-ch_layout:a") == nil)
+        }
+        #expect(try plan("m4a", MediaInfo(kind: .audio, audio: [AudioStream(index: 0, codec: "flac", channels: 8)])).value("-ch_layout:a") == "5.1(side)")
     }
 
     @Test func theLimitsOfOlderDevicesAreSizeAndFrameRate() throws {

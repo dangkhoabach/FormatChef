@@ -11,11 +11,22 @@ final class SVGRenderer {
     /// One after the other: there is one page.
     private var last: Task<Void, Never>?
 
-    /// How large the drawing says it is.
-    func size(of file: URL) async throws -> PixelSize {
-        let size = try await run("return [picture.naturalWidth, picture.naturalHeight];", file, [:])
-        guard let sides = size as? [Int], sides.count == 2, sides[0] > 0, sides[1] > 0 else { throw ConversionFailure.unreadable }
-        return PixelSize(sides[0], sides[1])
+    /// How large the drawing says it is. A drawing that only says its shape gets whole numbers from WebKit, 37 by 150 for one of 1 by 4:
+    /// the shorter side is then counted from the shape itself.
+    func size(of file: URL) async throws -> (width: Double, height: Double) {
+        let size = try await run(
+            """
+            let width = picture.naturalWidth, height = picture.naturalHeight;
+            const box = new DOMParser().parseFromString(atob(data), "image/svg+xml").documentElement.viewBox?.baseVal;
+            if (box && box.width > 0 && box.height > 0) {
+                const shape = box.width / box.height;
+                if (width >= height && Math.abs(height - width / shape) <= 1) height = width / shape;
+                else if (width < height && Math.abs(width - height * shape) <= 1) width = height * shape;
+            }
+            return [width, height];
+            """, file, [:])
+        guard let sides = (size as? [NSNumber])?.map(\.doubleValue), sides.count == 2, sides[0] > 0, sides[1] > 0 else { throw ConversionFailure.unreadable }
+        return (sides[0], sides[1])
     }
 
     /// The drawing at that size, as a PNG.

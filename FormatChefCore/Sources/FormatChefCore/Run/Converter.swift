@@ -509,6 +509,12 @@ public final class Converter: @unchecked Sendable {
         // The last picture may be that much before the end without anything being wrong.
         let step = request.info.video.flatMap { video in request.settings.frames.flatMap { FramesPlanner.step($0.mode, frameRate: video.frameRate) } }
         let breaksOffAt = step.flatMap { step in progress.last.flatMap { breakingPoint($0.time + step) } }
+        // One moment is one picture: a file, not a folder with a single file in it.
+        if case .moment = request.settings.frames?.mode, files == 1 {
+            let file = try OutputPlacement.place(temporary.appendingPathComponent(FramesPlanner.fileName(1, name, count: limit, format: format)), base: name, fileExtension: format.fileExtension, folder: folder)
+            rmdir(temporary.path)
+            return ConversionResult(file: file, bytes: bytes, seconds: Date().timeIntervalSince(started), size: command.outputSize)
+        }
         let file = try OutputPlacement.place(temporary, base: name, fileExtension: "", folder: folder)
         return ConversionResult(file: file, bytes: bytes, seconds: Date().timeIntervalSince(started), size: command.outputSize, breaksOffAt: breaksOffAt, pictureCount: files)
     }
@@ -654,7 +660,7 @@ public final class Converter: @unchecked Sendable {
             let current = writer!.writer
             return try await Task.detached(priority: .userInitiated) { try current.data(quality: quality).data }.value
         }
-        guard let data else { throw ConversionFailure.cannotReachSize(bytes: limit) }
+        guard let data else { throw ConversionFailure.pictureCannotReachSize(bytes: limit) }
         try ImageConverter.write(data, to: output)
         return ImageConverter.inspect(output)?.imageSize ?? full
     }

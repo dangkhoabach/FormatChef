@@ -23,10 +23,15 @@ struct FramesConvertTests {
         try FileManager.default.contentsOfDirectory(atPath: result.file.path).sorted()
     }
 
+    /// The pictures that came out: those in the folder, or the one file that a single moment gives.
+    private func pictures(_ result: ConversionResult) throws -> [URL] {
+        result.pictureCount == nil ? [result.file] : try names(result).map { result.file.appendingPathComponent($0) }
+    }
+
     /// The pictures' numbers, as `Drawn.numbered` put them in.
     private func numbers(_ result: ConversionResult) throws -> [Int] {
-        try names(result).map { name in
-            let pixels = try Self.pixels(result.file.appendingPathComponent(name)), size = pixels.size
+        try pictures(result).map { file in
+            let pixels = try Self.pixels(file), size = pixels.size
             func digit(_ x: Int) -> Int { Int(((pixels.at(x, size.height / 2)[0] - 20) / 30).rounded()) }
             return digit(size.width / 2 - size.shortSide * 28 / 100) * 8 + digit(size.width / 2)
         }
@@ -70,8 +75,14 @@ struct FramesConvertTests {
         for (mode, options, wanted) in cases {
             let converter = try await converter(folder, film, mode, options: options), promised = try await converter.estimatedFrames(), result = try await converter.run()
             #expect(try numbers(result) == wanted, "\(mode) \(options.keptDuration ?? 0)")
-            #expect(result.file.lastPathComponent == "50% đẹp: %04d 'x'" && result.pictureCount == wanted.count && result.size == PixelSize(320, 240) && result.breaksOffAt == nil)
-            #expect(try names(result) == (1...wanted.count).map { String(format: "50%% đẹp: %%04d 'x'-%04d.png", $0) })
+            #expect(result.size == PixelSize(320, 240) && result.breaksOffAt == nil)
+            if case .moment = mode {
+                // One picture is a file of its own, not a folder with one file in it.
+                #expect(try result.file.lastPathComponent == "50% đẹp: %04d 'x'.png" && result.pictureCount == nil && result.bytes == Int64(Data(contentsOf: result.file).count))
+            } else {
+                #expect(result.file.lastPathComponent == "50% đẹp: %04d 'x'" && result.pictureCount == wanted.count)
+                #expect(try names(result) == (1...wanted.count).map { String(format: "50%% đẹp: %%04d 'x'-%04d.png", $0) })
+            }
             #expect(promised.files == wanted.count && promised.bytes != nil && !promised.isLarge, "\(mode): \(promised)")
             try FileManager.default.removeItem(at: result.file)
         }
@@ -143,7 +154,7 @@ struct FramesConvertTests {
         for number in 0..<3 { try folder.write(try Drawn.data(picture, UTType.png.identifier), "Pictures/\(number).png") }
         let film = try await Film.make(folder, ConversionSettings(format: .mov, video: VideoSettings(codec: .proRes, keepsTransparency: true))).result.file
         for format in [OutputFormat.png, .tiff, .webp] {
-            let result = try await converter(folder, film, .moment(0), format).run(), pixels = try Self.pixels(result.file.appendingPathComponent(try names(result)[0]))
+            let result = try await converter(folder, film, .moment(0), format).run(), pixels = try Self.pixels(try pictures(result)[0])
             #expect(pixels.at(40, 120)[3] <= 2 && abs(pixels.at(240, 120)[3] - 128) <= 3 && abs(pixels.at(240, 120)[0] - 128) <= 6, "\(format): \(pixels.at(40, 120)) \(pixels.at(240, 120))")
         }
     }
@@ -169,7 +180,7 @@ struct FramesConvertTests {
         var most = 0.0
         for format in [OutputFormat.png, .tiff, .jpeg, .webp] {
             for keepsDepth in [false, true] where !keepsDepth || format == .png {
-                let result = try await converter(folder, film, .moment(0.2), format, image: ImageSettings(quality: 100), keepsDepth: keepsDepth).run(), pixels = try Self.pixels(result.file.appendingPathComponent(try names(result)[0]))
+                let result = try await converter(folder, film, .moment(0.2), format, image: ImageSettings(quality: 100), keepsDepth: keepsDepth).run(), pixels = try Self.pixels(try pictures(result)[0])
                 for (number, color) in colors.enumerated() {
                     let seen = pixels.at(number % 4 * side + side / 2, number / 4 * side + side / 2), off = zip(seen, color).map { abs($0 - $1) }.max()!
                     most = max(most, off)
@@ -187,7 +198,7 @@ struct FramesConvertTests {
         try await makeClip(film, size: "\(width)x\(height)", seconds: 0.2, video: ["-vf", "format=rgb24,lutrgb=40:190:200", "-c:v", "ffv1", "-pix_fmt", pixels], audio: nil, source: "color")
         let sent: [Double] = pixels == "gray" ? [] : [40, 190, 200]
         for format in [OutputFormat.jpeg, .webp, .png, .tiff] {
-            let result = try await converter(folder, film, .moment(0), format, image: ImageSettings(quality: 100)).run(), picture = try Self.pixels(result.file.appendingPathComponent(try names(result)[0]))
+            let result = try await converter(folder, film, .moment(0), format, image: ImageSettings(quality: 100)).run(), picture = try Self.pixels(try pictures(result)[0])
             #expect(result.size == PixelSize(width, height) && picture.size == result.size)
             // The film itself is made in the usual, rougher way.
             let seen = picture.at(320, 180)

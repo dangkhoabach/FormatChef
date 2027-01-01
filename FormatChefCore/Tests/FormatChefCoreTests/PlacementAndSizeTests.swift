@@ -103,4 +103,37 @@ struct SubtitleFileTests {
         #expect(SubtitleFile.text(from: Data([0xEF, 0xBB, 0xBF] + text.utf8)) == text)
         #expect(SubtitleFile.text(from: try #require(text.data(using: .utf16))) == text)
     }
+
+    /// Windows wrote Vietnamese with most tones as bytes of their own, which in the West are letters. Two lines are enough to tell.
+    @Test func shortVietnameseOfWindowsIsNotTakenForWestern() throws {
+        let vietnamese = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.windowsVietnamese.rawValue)))
+        func file(_ lines: String...) -> String { lines.enumerated().map { "\($0 + 1)\n00:00:0\($0 + 1),000 --> 00:00:0\($0 + 1),900\n\($1)\n" }.joined(separator: "\n") }
+        for text in [file("Xin chào thế giới", "<i>Dòng thứ hai</i>"), file("Được."), file("Không!", "Ở đâu?"), file("Tôi không biết nữa"), file("Cảm ơn bạn rất nhiều", "Hẹn gặp lại", "Tạm biệt")] {
+            // As the keyboard of Windows wrote it, each tone by itself, and as programs did that made such files from others.
+            for typed in [true, false] {
+                let read = SubtitleFile.text(from: try #require(Self.windows(text, vietnamese, typed: typed)))
+                #expect(read == text && read.unicodeScalars.elementsEqual(text.precomposedStringWithCanonicalMapping.unicodeScalars), "\(text) \(typed)")
+            }
+        }
+        // The same bytes in the languages of the West stay what they are.
+        for text in [file("Non si può.", "Ciò non è così"), file("Não, obrigado.", "As informações estão aqui"), file("Où est la bibliothèque ?", "Ça va très bien"), file("Grüße aus Köln", "Das weiß ich nicht")] {
+            #expect(SubtitleFile.text(from: try #require(text.data(using: .windowsCP1252))) == text, "\(text)")
+        }
+        // Icelandic has the same bytes as Vietnamese, but not where a tone could lie.
+        #expect(!SubtitleFile.isVietnamese(try #require("Það er gott\nÞetta er maður, ýmist".data(using: .windowsCP1252))))
+    }
+
+    /// The vowel with its circumflex, breve or horn as one byte, and the tone behind it; `typed` also where Windows has one byte for both, as in à.
+    static func windows(_ text: String, _ encoding: String.Encoding, typed: Bool) -> Data? {
+        let tones: Set<Unicode.Scalar> = ["\u{300}", "\u{301}", "\u{303}", "\u{309}", "\u{323}"]
+        var data = Data()
+        for character in text {
+            if !typed, let whole = String(character).precomposedStringWithCanonicalMapping.data(using: encoding), whole.count == 1 { data += whole; continue }
+            let parts = String(character).decomposedStringWithCanonicalMapping.unicodeScalars
+            let base = String(String.UnicodeScalarView(parts.filter { !tones.contains($0) })).precomposedStringWithCanonicalMapping
+            guard let bytes = (base + String(String.UnicodeScalarView(parts.filter { tones.contains($0) }))).data(using: encoding) else { return nil }
+            data += bytes
+        }
+        return data
+    }
 }

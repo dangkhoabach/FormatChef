@@ -174,7 +174,7 @@ public enum CommandPlanner {
         info.subtitles.first { $0.isText && (options.subtitleTrack == nil || $0.index == options.subtitleTrack) }
     }
 
-    static func mixed(to channels: Int) -> String { "aformat=channel_layouts=\(channels == 1 ? "mono" : "stereo")" }
+    static func mixed(to channels: Int) -> String { "aformat=channel_layouts=\(channels == 1 ? "mono" : channels == 6 ? "5.1" : "stereo")" }
 
     // MARK: - The picture
 
@@ -220,7 +220,7 @@ public enum CommandPlanner {
         if wanted.codec == .copy || options.cut?.mode == .fast { return true }
         if case .burned = options.subtitles?.mode { return false }
         guard wanted.keepsMatchingVideo, case .quality = wanted.rate, options.cut == nil, options.crop == nil, settings.speed ?? 1 == 1, wanted.rotation == 0,
-              settings.format.holdsVideo(video.codec), video.codec == ffmpegName(wanted.codec),
+              settings.format.holdsVideo(video.codec), video.codec == ffmpegName(wanted.codec), video.rotation == 0 || settings.format.holdsTurn,
               ["yuv420p", "yuvj420p"].contains(video.pixelFormat), !video.isInterlaced, !video.isHDR, video.hasSquarePixels,
               settings.ffmpegArguments == nil || (try? ExtraArguments(settings.ffmpegArguments))?.needsEncoding != true
         else { return false }
@@ -383,8 +383,14 @@ private struct Command {
     }
 
     private mutating func addInput(_ file: URL, named name: String? = nil, start: Double?, duration: Double?) {
-        if let start { inputs += ["-ss", CommandPlanner.seconds(start)] }
-        if let duration { inputs += ["-t", CommandPlanner.seconds(duration)] }
+        // What can't be searched is read from its start, and what lies before and behind is left out on the way into the new file.
+        if file == source, !info.canBeSearched {
+            if let start, start > 0 { output += ["-ss", CommandPlanner.seconds(start)] }
+            if let duration { output += ["-t", CommandPlanner.seconds(duration)] }
+        } else {
+            if let start { inputs += ["-ss", CommandPlanner.seconds(start)] }
+            if let duration { inputs += ["-t", CommandPlanner.seconds(duration)] }
+        }
         // ffmpeg's own decoders leave out what is see-through.
         if file == source, let video = info.video, video.hasAlpha, ["vp9", "vp8"].contains(video.codec) { inputs += ["-c:v", video.codec == "vp9" ? "libvpx-vp9" : "libvpx"] }
         // Files only, and time stamps for the containers (AVI) that leave them out.
@@ -773,7 +779,7 @@ private struct Command {
         let codec = ":a:\(position)"
         if settings.video.codec == .proRes { return ["-c\(codec)", (track?.bitDepth ?? 16) > 16 ? "pcm_s24le" : "pcm_s16le"] + mixing(track, codec) }
         let encoder = switch format { case .webm: "libopus"; case .avi: "libmp3lame"; default: "aac_at" }
-        return ["-c\(codec)", encoder, "-b\(codec)", bitRate(track)] + mixing(track, codec, limit: 48_000)
+        return ["-c\(codec)", encoder, "-b\(codec)", bitRate(track)] + mixing(track, codec, for: encoder, limit: 48_000)
     }
 
     private func bitRate(_ track: AudioStream?) -> String {
@@ -782,7 +788,7 @@ private struct Command {
         return "\(channels == 1 ? max(32, stereo / 2) : channels > 2 ? stereo * 2 : stereo)k"
     }
 
-    private func mixing(_ track: AudioStream?, _ codec: String, limit: Int = .max) -> [String] {
+    private func mixing(_ track: AudioStream?, _ codec: String, for encoder: String = "", limit: Int = .max) -> [String] {
         var arguments: [String] = [], filters: [String] = []
         // Dolby Digital has three rates, and Opus one.
         let isOpus = format == .webm || format == .opus, isAC3 = format == .ac3
@@ -800,6 +806,11 @@ private struct Command {
             filters += extra.audioFilters
         }
         if mixesDown { arguments += ["-ac\(codec)", String(most)] }
+        // The Mac's AAC and Apple Lossless have no 7.1 with speakers at the sides, nor 2.1 or 3.1, and of what they have ffmpeg picks one
+        // without the subwoofer. 5.1 keeps it, and each of the two has a name of its own for that.
+        else if let wide = ["aac_at": "5.1(side)", "alac": "5.1"][encoder], let track, ["2.1", "3.1", "7.1"].contains(track.layout ?? (track.channels == 8 ? "7.1" : "")) {
+            arguments += ["-ch_layout\(codec)", wide]
+        }
         // Opus names its surround layouts differently from most films.
         else if isOpus, (track?.channels ?? 2) > 2, !isJoined { filters.append("aformat=channel_layouts=5.1|7.1|stereo") }
         if !filters.isEmpty { arguments += ["-filter\(codec)", filters.joined(separator: ",")] }
@@ -830,10 +841,10 @@ private struct Command {
         case .ac3: output += ["-c:a", "ac3", "-b:a", bitRate(track)] + mixing(track, ":a")
         case .wavpack: output += ["-c:a", "wavpack"] + (isDeep ? [] : ["-sample_fmt", "s16p"]) + mixing(track, ":a")
         case .mp3: output += ["-c:a", "libmp3lame", "-b:a", bitRate(track)] + mixing(track, ":a", limit: 48_000)
-        case .m4a: output += ["-c:a", "aac_at", "-b:a", bitRate(track)] + mixing(track, ":a", limit: 48_000)
+        case .m4a: output += ["-c:a", "aac_at", "-b:a", bitRate(track)] + mixing(track, ":a", for: "aac_at", limit: 48_000)
         case .opus: output += ["-c:a", "libopus", "-b:a", bitRate(track)] + mixing(track, ":a")
         case .flac: output += ["-c:a", "flac"] + (isDeep ? [] : ["-sample_fmt", "s16"]) + mixing(track, ":a")
-        case .alac: output += ["-c:a", "alac"] + (isDeep ? [] : ["-sample_fmt", "s16p"]) + mixing(track, ":a")
+        case .alac: output += ["-c:a", "alac"] + (isDeep ? [] : ["-sample_fmt", "s16p"]) + mixing(track, ":a", for: "alac")
         case .wav: output += ["-c:a", isDeep ? "pcm_s24le" : "pcm_s16le"] + mixing(track, ":a")
         case .aiff: output += ["-c:a", isDeep ? "pcm_s24be" : "pcm_s16be"] + mixing(track, ":a")
         default: break

@@ -21,6 +21,8 @@ struct CommandLineTool {
           --bit-rate <kbps> of the sound
           --size <pixels>   short side of a video, longest side of a picture
           --under <size>    at most this large: 10MB, 500KB
+          --at <time>       the moment of a video that becomes a picture: 90, 1:30
+          --track <number>  which subtitles of a file that has several
           --keep-dates      the new file gets the dates of the original
       -y, --yes             agrees to writing a great many pictures
           --quiet           says nothing but what went wrong
@@ -35,6 +37,7 @@ struct CommandLineTool {
       formatchef film.mov --to mp4
       formatchef *.heic --to jpg --quality 90 --output ~/Desktop
       formatchef talk.mp4 --preset under-25-mb
+      formatchef film.mkv --to jpg --at 1:30
     """
 
     var tools = AppPaths.tools
@@ -58,7 +61,10 @@ struct CommandLineTool {
 
     func run(_ arguments: [String]) async -> Int32 {
         let request: CommandLineRequest
-        do { request = try CommandLineRequest(arguments) } catch {
+        do {
+            request = try CommandLineRequest(arguments)
+            _ = try request.named(among: presets)
+        } catch {
             complain("formatchef: \((error as? CommandLineRequest.Mistake)?.message ?? "\(error)")\nformatchef --help shows how it is used.\n")
             return 2
         }
@@ -120,11 +126,12 @@ struct CommandLineTool {
             do {
                 let info = try await tools.inspect(file)
                 let preset = try request.settings(for: info, presets: presets, usual: usual(info.kind))
-                jobs += queue.add([file], preset: preset, folder: folder, origin: .shortcut)
+                let track = try request.subtitleTrack(of: info, for: preset.settings)
+                jobs += queue.add([file], preset: preset, folder: folder, origin: .shortcut, subtitleTrack: track)
             } catch let mistake as CommandLineRequest.Mistake {
                 fail(file.lastPathComponent, mistake.message)
             } catch {
-                fail(file.lastPathComponent, Words.reason(error as? ConversionFailure ?? .unreadable))
+                fail(file.lastPathComponent, reason(error as? ConversionFailure ?? .unreadable))
             }
         }
         var left = jobs
@@ -142,8 +149,8 @@ struct CommandLineTool {
                     if isWatched, !request.isQuiet { complain("\r\u{1B}[K") }
                     if !request.isQuiet { write(result.file.path) }
                     if let seconds = result.breaksOffAt { fail(job.name, Words.breaksOff(at: seconds)) }
-                case .failed(let failure), .unusable(let failure): fail(job.name, Words.reason(failure))
-                default: fail(job.name, Words.reason(.cancelled))
+                case .failed(let failure), .unusable(let failure): fail(job.name, reason(failure))
+                default: fail(job.name, reason(.cancelled))
                 }
                 left.removeAll { $0 === job }
             }
@@ -160,6 +167,12 @@ struct CommandLineTool {
             return 128 + number
         }
         return hasFailed ? 1 : 0
+    }
+
+    /// The words of the window, but for what points at something in the window.
+    private func reason(_ failure: ConversionFailure) -> String {
+        if case .cannotWrite(let folder) = failure { return "Nothing can be written in “\((folder as NSString).lastPathComponent)”. Choose another folder with --output." }
+        return Words.reason(failure)
     }
 
     /// What others left behind that were killed.

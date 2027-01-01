@@ -10,8 +10,8 @@ extension MediaTools {
     static func isDrawing(_ file: URL) -> Bool { ["svg", "svgz"].contains(file.pathExtension.lowercased()) }
 
     func inspectDrawing(_ file: URL) async throws -> MediaInfo {
-        let own = try await SVGRenderer.shared.size(of: file), scale = max(1, Self.leastDrawnSide / Double(own.longSide))
-        let size = PixelSize(max(1, Int((Double(own.width) * scale).rounded())), max(1, Int((Double(own.height) * scale).rounded())))
+        let own = try await SVGRenderer.shared.size(of: file), scale = max(1, Self.leastDrawnSide / max(own.width, own.height))
+        let size = PixelSize(max(1, Int((own.width * scale).rounded())), max(1, Int((own.height * scale).rounded())))
         let bytes = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int64) ?? nil
         var info = MediaInfo(kind: .image, formatName: "SVG", fileSize: bytes ?? 0, imageSize: size)
         info.isDrawing = true

@@ -92,7 +92,7 @@ public enum ProbeParser {
             sampleRate: stream.sample_rate.flatMap(Int.init) ?? 48_000,
             bitDepth: [stream.bits_per_raw_sample.flatMap(Int.init), stream.bits_per_sample].compactMap { $0 }.first { $0 > 0 } ?? 16,
             bitRate: stream.bit_rate.flatMap(Int.init), language: language(stream),
-            title: stream.tags?["title"]
+            title: stream.tags?["title"], layout: stream.channel_layout
         )
     }
 
@@ -150,6 +150,7 @@ public enum ProbeParser {
         var bits_per_sample: Int?
         var bit_rate: String?
         var channels: Int?
+        var channel_layout: String?
         var sample_rate: String?
         var duration: String?
         var tags: [String: String]?

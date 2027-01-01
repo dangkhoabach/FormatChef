@@ -95,6 +95,8 @@ public enum ImageConverter {
         guard var image = takesPixels ? CGImageSourceCreateImageAtIndex(source, index, nil) : CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { throw ConversionFailure.unreadable }
         // Of a damaged HEIC macOS gives a picture without anything in it, and says so only here.
         guard image.dataProvider?.data != nil else { throw ConversionFailure.unreadable }
+        // Of a HEIC macOS draws a picture with a see-through layer that the file doesn't have, and PNG, TIFF and PSD would store it.
+        if !takesPixels, hasAlpha(image), let own = CGImageSourceCreateImageAtIndex(source, index, nil), !hasAlpha(own) { image = solid(image) }
         if let crop {
             let room = PixelSize(image.width, image.height), size = crop.size(in: room)
             let corner = CGPoint(x: (crop.x * Double(room.width)).rounded(), y: (crop.y * Double(room.height)).rounded())
@@ -173,6 +175,16 @@ public enum ImageConverter {
 
     static func hasAlpha(_ image: CGImage) -> Bool {
         ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+    }
+
+    /// The same pixels, without the word that some of them could be see-through.
+    static func solid(_ image: CGImage) -> CGImage {
+        let skipped: CGImageAlphaInfo? = switch image.alphaInfo { case .premultipliedLast, .last: .noneSkipLast; case .premultipliedFirst, .first: .noneSkipFirst; default: nil }
+        guard let skipped, let space = image.colorSpace, let provider = image.dataProvider else { return image }
+        let layout = CGBitmapInfo(rawValue: image.bitmapInfo.rawValue & ~CGBitmapInfo.alphaInfoMask.rawValue | skipped.rawValue)
+        return CGImage(
+            width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: image.bitsPerPixel, bytesPerRow: image.bytesPerRow,
+            space: space, bitmapInfo: layout, provider: provider, decode: nil, shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent) ?? image
     }
 
     /// For a film: in the colours ffmpeg takes it to be in, and black where it is see-through.

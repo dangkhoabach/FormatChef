@@ -14,13 +14,15 @@ public enum LeftOut: Hashable, Sendable {
     case cover
     /// A ringtone ends after this many seconds.
     case ringtone(after: Double)
+    /// The picture goes in as it is, into a kind of file that can't say it is to be shown turned: it will lie on its side.
+    case turn
 }
 
 extension CommandPlanner {
     /// `info` is what the file itself is, not yet what its parts make together.
     public static func leftOut(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> [LeftOut] {
         switch settings.format.family {
-        case .video: [subtitlesLeftOut(info, settings, options), smallerSize(info, settings, options)].compactMap { $0 }
+        case .video: [subtitlesLeftOut(info, settings, options), smallerSize(info, settings, options), turnLeftOut(info, settings, options)].compactMap { $0 }
         case .audio: [coverLeftOut(info, settings, options), ringtone(info, settings, options)].compactMap { $0 }
         case .image where !settings.takesFrames: [info.pageCount.flatMap { [.tiff, .pdf].contains(settings.format) ? nil : .pages(of: $0) }, gainMapLeftOut(info, settings, options)].compactMap { $0 }
         default: []
@@ -55,6 +57,10 @@ extension CommandPlanner {
         let size = filmSize(of: whole, maxShortSide: settings.video.maxShortSide, codec: .h264)
         guard size != outputSize(of: whole, maxShortSide: settings.video.maxShortSide) else { return nil }
         return .size(outputSize(of: size, maxShortSide: nil, rotation: settings.video.rotation))
+    }
+
+    private static func turnLeftOut(_ info: MediaInfo, _ settings: ConversionSettings, _ options: FileOptions) -> LeftOut? {
+        info.video?.rotation ?? 0 != 0 && !settings.format.holdsTurn && keepsVideo(info, settings: settings, options: options) ? .turn : nil
     }
 
     private static func gainMapLeftOut(_ info: MediaInfo, _ settings: ConversionSettings, _ options: FileOptions) -> LeftOut? {

@@ -2739,6 +2739,16 @@
         }
       }
     },
+    "It doesn't get under %@, however small the picture is made. Allow it more.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không xuống dưới %@ được, dù ảnh đã thu nhỏ hết mức. Hãy cho phép dung lượng lớn hơn."
+          }
+        }
+      }
+    },
     "It doesn't get under %@. Cut it shorter, or leave out the sound.": {
       "localizations": {
         "vi": {
@@ -5244,6 +5254,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ảnh đứng yên trong lúc âm thanh phát. Mỗi tệp âm thanh thành một video."
+          }
+        }
+      }
+    },
+    "The picture will lie on its side: this kind of file can't say which way up it is. Choose another codec than As it is, and it is turned.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình sẽ nằm ngang: loại tệp này không ghi được hướng của hình. Hãy chọn codec khác thay cho Giữ nguyên, hình sẽ được xoay lại."
           }
         }
       }

@@ -62,6 +62,34 @@ struct NewSoundTests {
         #expect(try await AVURLAsset(url: result.file).load(.isPlayable))
     }
 
+    /// How loud the subwoofer's channel is at its loudest, in decibels; nil when there is none.
+    func subwoofer(_ file: URL) async throws -> Double? {
+        let exit = try await ToolProcess(tools.ffmpeg, arguments: ["-nostdin", "-hide_banner", "-nostats", "-i", file.path, "-map", "0:a:0", "-af", "pan=mono|c0=LFE,volumedetect", "-f", "null", "-"]).run()
+        return exit.errorLines.compactMap { line in line.range(of: "max_volume: ").flatMap { Double(line[$0.upperBound...].dropLast(3)) } }.first
+    }
+
+    /// A tone for the subwoofer alone. AAC and Apple Lossless have no place for some of the ways speakers stand, and whatever they make of those, it has to be in it.
+    @Test(arguments: ["7.1", "5.1(side)", "6.1", "3.1", "2.1"])
+    func theSubwooferIsNeverLeftOut(layout: String) async throws {
+        let folder = try Folder(), source = folder.file("deep.wav"), film = folder.file("film.mkv")
+        try await run("-f lavfi -i sine=60:d=2 -af pan=\(layout)|LFE=c0", source)
+        try await run("-f lavfi -i testsrc2=s=320x180:r=25:d=2 -i \(source.path) -c:v h264_videotoolbox -b:v 1M -c:a flac", film)
+        #expect(try await tools.inspect(source).audio.first?.layout == layout)
+        let loud = try #require(try await subwoofer(source))
+        for (file, settings) in [(source, ConversionSettings(format: .m4a)), (source, ConversionSettings(format: .alac)), (film, Preset.builtIn("plays-everywhere")!.settings)] {
+            let (result, info, _) = try await convert(file, settings, folder: folder)
+            let heard = try #require(try await subwoofer(result.file), "\(settings.format) \(info.audio.first?.layout ?? "")")
+            // Mixing makes everything a little quieter, so that nothing gets too loud.
+            #expect(heard > loud - 9, "\(settings.format) \(info.audio.first?.layout ?? ""): \(heard) dB")
+            #expect(try await AVURLAsset(url: result.file).load(.isPlayable))
+        }
+        // Two of them after each other are one sound at the usual layout of so many speakers.
+        guard layout == "7.1" else { return }
+        let part = JoinedPart(source: source, info: try await tools.inspect(source))
+        let joined = try await convert(source, ConversionSettings(format: .m4a), FileOptions(joined: [part, part]), folder: folder)
+        #expect(try #require(try await subwoofer(joined.result.file)) > loud - 9 && abs((joined.info.duration ?? 0) - 4) < 0.2)
+    }
+
     /// Encoding a track again that already is what is asked for only makes it worse.
     @Test func soundThatFitsIsTakenAsItIs() async throws {
         let folder = try Folder(), film = folder.file("film.mp4"), song = folder.file("song.mp3")
@@ -141,7 +169,7 @@ struct NewFilmTests {
         for (file, known) in [(web.file, info), (back.file, second)] {
             let settings = ConversionSettings(format: .png, frames: FrameSettings(mode: .moment(0.5)))
             let frames = try await Converter(ConversionRequest(source: file, info: known, settings: settings), tools: tools, temporaryFiles: folder.temporaryFiles).run()
-            let image = try picture(try #require(try FileManager.default.contentsOfDirectory(at: frames.file, includingPropertiesForKeys: nil).first))
+            let image = try picture(frames.file)
             #expect(color(image, 0.2, 0.5)[3] < 8 && color(image, 0.8, 0.5)[3] > 247 && color(image, 0.8, 0.5)[0] > 240, "\(file.lastPathComponent)")
         }
         // Without it the same film is an ordinary one.
@@ -199,6 +227,43 @@ struct NewFilmTests {
         let options = FileOptions(cut: TimeRangeCut(start: 2, end: 7), still: still)
         let (_, info, _) = try await convert(song, Preset.builtIn("plays-everywhere")!.settings, options, folder: folder, info: .still(still, sound))
         #expect(info.video?.size == PixelSize(600, 600) && abs((info.duration ?? 0) - 5) < 0.15 && info.coverIndex == nil)
+    }
+
+    /// Phones record what is held upright lying on its side, and say that it is to be turned. TS and AVI can't say that: there it is encoded upright.
+    @Test func aFilmThatIsShownTurnedStaysUpright() async throws {
+        let folder = try Folder(), lying = folder.file("lying.mp4"), film = folder.file("phone.mp4")
+        try await makeClip(lying, seconds: 1)
+        try await run("-display_rotation 90 -i \(lying.path) -c copy", film)
+        let known = try await tools.inspect(film)
+        #expect(known.video?.rotation != 0 && known.video?.size == PixelSize(360, 640))
+        for format in [OutputFormat.mp4, .mov, .mkv, .ts] {
+            var settings = Preset.builtIn("plays-everywhere")!.settings
+            settings.setFormat(format)
+            let (_, info, log) = try await convert(film, settings, folder: folder, info: known)
+            #expect(info.video?.size == PixelSize(360, 640), "\(format)")
+            #expect(log.commands[0].contains("-c:v copy") == (format != .ts), "\(format)")
+            #expect(CommandPlanner.leftOut(known, settings: settings, options: FileOptions()).isEmpty)
+            // Asked to leave the picture as it is, it says what comes of that.
+            settings.video.codec = .copy
+            #expect(CommandPlanner.leftOut(known, settings: settings, options: FileOptions()) == (format == .ts ? [.turn] : []), "\(format)")
+        }
+    }
+
+    /// ffmpeg can't search a moving WebP: asked to start anywhere, even at the beginning, it reads nothing.
+    @Test func aMovingWebPGivesAPictureAndAPart() async throws {
+        let folder = try Folder(), source = folder.file("moving.webp")
+        try await run("-f lavfi -i testsrc2=s=320x240:r=10:d=2 -loop 0", source)
+        let known = try await tools.inspect(source)
+        for second in [0, 1.5] {
+            let still = try await convert(source, ConversionSettings(format: .png, frames: FrameSettings(mode: .moment(second))), folder: folder, info: known).result
+            #expect(still.file.pathExtension == "png" && ImageConverter.inspect(still.file)?.imageSize == PixelSize(320, 240))
+        }
+        #expect(await tools.frames(of: source, info: known, at: [0, 1.2], height: 120).count == 2)
+        let part = FileOptions(cut: TimeRangeCut(start: 0.5, end: 1.5))
+        for id in ["gif", "plays-everywhere"] {
+            let info = try await convert(source, Preset.builtIn(id)!.settings, part, folder: folder, info: known).info
+            #expect(abs((info.duration ?? 0) - 1) < 0.15, "\(id): \(info.duration ?? 0)")
+        }
     }
 
     // MARK: - Subtitles
@@ -276,6 +341,25 @@ struct NewPictureTests {
         if !format.isIcon { for (x, y) in [(0.3, 0.3), (0.7, 0.6)] { #expect(zip(color(old, x, y), color(new, x, y)).allSatisfy { abs($0 - $1) < 40 }) } }
     }
 
+    /// macOS draws a HEIC with a see-through layer that the file doesn't have: the new file would carry one for nothing, a third larger as a TIFF.
+    @Test(arguments: [OutputFormat.png, .tiff, .psd, .jp2])
+    func aSolidPhotoGetsNoSeeThroughLayer(format: OutputFormat) async throws {
+        let folder = try Folder(), size = PixelSize(800, 600)
+        try folder.write(Drawn.data(Drawn.photo(3, size), "public.heic"), "solid.heic")
+        let holed = Drawn.image(size, isTransparent: true) { $0.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); $0.fill(CGRect(x: 0, y: 0, width: 400, height: 600)) }
+        try folder.write(Drawn.data(holed, "public.heic"), "holed.heic")
+        for settings in [ImageSettings(), ImageSettings(resize: .longSide(400))] {
+            for crop in [nil, CropArea(x: 0, y: 0, width: 0.75, height: 1)] {
+                let solid = try picture(try await convert(folder.file("solid.heic"), ConversionSettings(format: format, image: settings), FileOptions(crop: crop), folder: folder).result.file)
+                #expect(!ImageConverter.hasAlpha(solid), "\(settings.resize) \(crop == nil)")
+                #expect(zip(color(solid, 0.3, 0.3), color(Drawn.photo(3, size), crop == nil ? 0.3 : 0.225, 0.3)).allSatisfy { abs($0 - $1) < 40 })
+                // What is see-through stays so.
+                let kept = try picture(try await convert(folder.file("holed.heic"), ConversionSettings(format: format, image: settings), FileOptions(crop: crop), folder: folder).result.file)
+                #expect(color(kept, 0.9, 0.5)[3] == 0 && color(kept, 0.1, 0.5)[3] == 255 && color(kept, 0.1, 0.5)[0] > 240, "\(settings.resize) \(crop == nil): \(color(kept, 0.1, 0.5))")
+            }
+        }
+    }
+
     @Test func iconsHoldEverySizeUpToThePicture() async throws {
         let folder = try Folder(), source = try photo(folder, "small.png", PixelSize(100, 60))
         func sides(_ file: URL) throws -> [Int] {
@@ -344,7 +428,7 @@ struct NewPictureTests {
         let folder = try Folder(), source = try photo(folder, "photo.jpg", PixelSize(400, 300))
         let result = try await convert(source, Preset.builtIn("picture-under-1-mb")!.settings, folder: folder).result
         #expect(FileManager.default.contentsEqual(atPath: source.path, andPath: result.file.path))
-        await #expect(throws: ConversionFailure.cannotReachSize(bytes: 50)) { try await convert(source, ConversionSettings(format: .jpeg, image: ImageSettings(maxBytes: 50)), folder: folder) }
+        await #expect(throws: ConversionFailure.pictureCannotReachSize(bytes: 50)) { try await convert(source, ConversionSettings(format: .jpeg, image: ImageSettings(maxBytes: 50)), folder: folder) }
     }
 
     // MARK: - Kinds macOS can't read
@@ -368,6 +452,17 @@ struct NewPictureTests {
         #expect(try await convert(source, Preset.builtIn("jpeg")!.settings, folder: folder).info.formatName == "JPEG")
         #expect(try await convert(source, Preset.builtIn("icns")!.settings, folder: folder).result.size == PixelSize(1024, 1024))
         #expect(try await convert(source, ConversionSettings(format: .jpeg, image: ImageSettings(maxBytes: 9000)), folder: folder).result.bytes <= 9000)
+    }
+
+    /// One that only says its shape, and no size: WebKit gives it 37 by 150, which is not the shape it has.
+    @Test(arguments: [("viewBox='0 0 100 400'", PixelSize(256, 1024)), ("viewBox='0 0 400 100'", PixelSize(1024, 256)), ("viewBox='0 0 3 7'", PixelSize(439, 1024)),
+                      ("viewBox='0 0 100 400' width='100%' height='100%'", PixelSize(256, 1024)), ("viewBox='0 0 100 400' width='10' height='40'", PixelSize(256, 1024)),
+                      ("viewBox='0 0 100 400' width='300' height='300' preserveAspectRatio='none'", PixelSize(1024, 1024)), ("width='30' height='70'", PixelSize(439, 1024))])
+    func aDrawingKeepsItsShape(says: String, size: PixelSize) async throws {
+        let folder = try Folder(), source = folder.file("tall.svg")
+        try folder.write(Data("<svg xmlns='http://www.w3.org/2000/svg' \(says)><rect width='400' height='400' fill='#00f'/></svg>".utf8), "tall.svg")
+        #expect(try await tools.inspect(source).imageSize == size)
+        #expect(try await convert(source, Preset.builtIn("png")!.settings, folder: folder).result.size == size)
     }
 
     /// It shows what is in it, and nothing else: no script runs, and no other file is read.

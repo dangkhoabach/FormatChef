@@ -83,10 +83,12 @@ public struct AudioStream: Hashable, Codable, Sendable, Identifiable {
     public var bitRate: Int?
     public var language: String?
     public var title: String?
+    /// Where the speakers stand, in ffmpeg's words: "5.1(side)", "7.1"; nil when the file doesn't say, or nobody asked.
+    public var layout: String?
 
     public init(
         index: Int = 1, codec: String, channels: Int = 2, sampleRate: Int = 48_000, bitDepth: Int = 16,
-        bitRate: Int? = nil, language: String? = nil, title: String? = nil
+        bitRate: Int? = nil, language: String? = nil, title: String? = nil, layout: String? = nil
     ) {
         self.index = index
         self.codec = codec
@@ -96,6 +98,7 @@ public struct AudioStream: Hashable, Codable, Sendable, Identifiable {
         self.bitRate = bitRate
         self.language = language
         self.title = title
+        self.layout = layout
     }
 
     public var id: Int { index }
@@ -167,6 +170,9 @@ public struct MediaInfo: Hashable, Codable, Sendable {
     public var gainMap: GainMap?
     /// Of a film that says something about it.
     public var recording: Recording?
+
+    /// ffmpeg can't jump to a moment of a moving WebP: asked to start anywhere, even at its beginning, it reads nothing.
+    var canBeSearched: Bool { formatName != "WEBP_ANIM" }
 
     public init(
         kind: MediaKind, formatName: String = "", fileSize: Int64 = 0, duration: Double? = nil, startTime: Double = 0,
@@ -245,6 +251,8 @@ extension MediaInfo {
             track.channels = Set(tracks.map(\.channels)) == [first.channels] && [1, 6, 8].contains(first.channels) ? first.channels : 2
             track.language = nil
             track.title = nil
+            // Each of them is brought to the usual one of that many.
+            track.layout = nil
             return [track]
         } ?? []
         return info

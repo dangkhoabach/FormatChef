@@ -264,9 +264,10 @@ public final class ConversionQueue {
     /// Adds files; one already waiting in the list is not added twice. Without a preset each gets the one of its kind.
     /// With a picture to show, each file of sound becomes a film. Those Finder's Quick Action found in the list already are among what is returned.
     /// `areStandardized`: their addresses are `standardizedFileURL`s already. For ten thousand files that is worth doing off the main thread.
+    /// `subtitleTrack`: which of their subtitles go into a file of their own, by ffmpeg's number of the stream.
     @discardableResult
     public func add(
-        _ files: [URL], preset: Preset? = nil, folder: URL? = nil, origin: ConversionJob.Origin = .user, still: StillPicture? = nil, areStandardized: Bool = false
+        _ files: [URL], preset: Preset? = nil, folder: URL? = nil, origin: ConversionJob.Origin = .user, still: StillPicture? = nil, subtitleTrack: Int? = nil, areStandardized: Bool = false
     ) -> [ConversionJob] {
         let files = areStandardized ? files : files.map(\.standardizedFileURL)
         let listed = Set(jobs.filter { job in
@@ -278,6 +279,7 @@ public final class ConversionQueue {
             let job = ConversionJob(source: file, preset: preset ?? presets[.video] ?? .initial(for: .video), origin: origin, folder: folder)
             job.hasSettings = preset != nil
             job.options.still = still
+            job.options.subtitleTrack = subtitleTrack
             return job
         }
         jobs += added

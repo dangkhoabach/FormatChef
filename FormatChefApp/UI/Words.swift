@@ -324,6 +324,7 @@ enum Words {
         case .noSubtitles: String(localized: "There are no subtitles in this file that are text.", bundle: bundle, locale: locale)
         case .containerCannotHold(let codec, let format): String(localized: "\(format.name) can't hold \(Self.codec(codec)) as it is. Choose another format or codec.", bundle: bundle, locale: locale)
         case .cannotReachSize(let bytes): String(localized: "It doesn't get under \(size(bytes)). Cut it shorter, or leave out the sound.", bundle: bundle, locale: locale)
+        case .pictureCannotReachSize(let bytes): String(localized: "It doesn't get under \(size(bytes)), however small the picture is made. Allow it more.", bundle: bundle, locale: locale)
         case .diskFull: String(localized: "The disk filled up before it was finished. Make some room, then try again.", bundle: bundle, locale: locale)
         case .cannotWrite(let folder): String(localized: "Nothing can be written in “\((folder as NSString).lastPathComponent)”. Choose another folder below.", bundle: bundle, locale: locale)
         case .arguments(let problem): String(localized: "Your arguments for ffmpeg: \(Self.problem(problem))", bundle: bundle, locale: locale)
@@ -366,6 +367,7 @@ enum Words {
         case .gainMap(false): String(localized: "The HDR part of this photo doesn't go in.", bundle: bundle, locale: locale)
         case .cover: String(localized: "The cover doesn't go in. MP3, M4A, FLAC and AIFF can hold it.", bundle: bundle, locale: locale)
         case .ringtone(let seconds): String(localized: "iPhone takes ringtones of up to \(Int(seconds)) seconds, so it ends there. Cut out the part you want.", bundle: bundle, locale: locale)
+        case .turn: String(localized: "The picture will lie on its side: this kind of file can't say which way up it is. Choose another codec than As it is, and it is turned.", bundle: bundle, locale: locale)
         case .size(let size): String(localized: "The picture gets smaller, \(Self.size(size)): the Mac makes no larger one in H.264. HEVC keeps the size.", bundle: bundle, locale: locale)
         }
     }

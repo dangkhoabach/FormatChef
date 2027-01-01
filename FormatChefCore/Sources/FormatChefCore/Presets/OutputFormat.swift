@@ -116,6 +116,9 @@ public enum OutputFormat: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// Whether it can say that the picture is to be shown turned, as phones record what is held upright. Where it can't, only encoding turns it.
+    var holdsTurn: Bool { self != .ts && self != .avi }
+
     func holdsAudio(_ codec: String) -> Bool {
         switch self {
         case .mp4: ["aac", "mp3", "ac3", "eac3", "alac"].contains(codec)

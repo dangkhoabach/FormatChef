@@ -27,8 +27,10 @@ public enum ConversionFailure: Error, Hashable, Sendable {
     case noSubtitles
     /// "Only change the container" asked for a container that can't hold the file's codec.
     case containerCannotHold(codec: String, format: OutputFormat)
-    /// Even the smallest picture came out larger than asked for.
+    /// Even the smallest picture of a film came out larger than asked for.
     case cannotReachSize(bytes: Int64)
+    /// The same of a picture, which has nothing to cut shorter or leave out.
+    case pictureCannotReachSize(bytes: Int64)
     case diskFull
     case cannotWrite(folder: String)
     /// The arguments of one's own can't be used.
