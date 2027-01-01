@@ -65,13 +65,16 @@ struct ToolProcessTests {
 
     @Test func aPausedProcessMovesALittleNowAndThen() async throws {
         let lines = Lines()
-        let process = ToolProcess(shell, arguments: ["-c", "while true; do echo x; done"], breathInterval: 0.3) { lines.append($0) }
+        let process = ToolProcess(shell, arguments: ["-c", "while true; do echo x; done"], breathInterval: 1) { lines.append($0) }
         let task = Task { try await process.run() }
         while lines.all.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         process.pause()
-        try await Task.sleep(for: .milliseconds(150))
-        let paused = lines.all.count
-        try await Task.sleep(for: .milliseconds(80))
+        // What it wrote before is still on its way, for longer on a Mac that is busy; after that nothing moves.
+        var paused = -1
+        for _ in 0..<8 where paused != lines.all.count {
+            paused = lines.all.count
+            try await Task.sleep(for: .milliseconds(80))
+        }
         #expect(lines.all.count == paused)
         try await Task.sleep(for: .seconds(2.5))
         let breathed = lines.all.count

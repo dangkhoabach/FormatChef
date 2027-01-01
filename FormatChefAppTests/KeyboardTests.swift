@@ -6,7 +6,7 @@ import Testing
 
 /// The keys in the list, sent to a window that is never brought to the front.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["CI"] == nil, "clicks don't arrive in a window on the Macs of CI"))
 struct KeyboardTests {
     private func press(_ window: NSWindow, _ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) async throws {
         window.sendEvent(try #require(NSEvent.keyEvent(

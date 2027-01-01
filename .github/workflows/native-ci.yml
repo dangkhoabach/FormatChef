@@ -31,6 +31,8 @@ on:
 jobs:
   build-and-test:
     runs-on: macos-latest
+    # ffmpeg alone takes half an hour when it has to be built.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -64,6 +66,7 @@ jobs:
 
       - name: Test FormatChefCore (headless package)
         working-directory: FormatChefCore
+        timeout-minutes: 25
         run: swift test
 
       # Local.xcconfig is gitignored (per-machine signing identity); the
@@ -72,8 +75,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: cp Local.xcconfig.example Local.xcconfig
 
+      # TEST_RUNNER_ hands CI on to the tests: the ones that click in a window are left out here.
       - name: Test FormatChefApp
         if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        env:
+          TEST_RUNNER_CI: "true"
         run: |
           xcodebuild -project FormatChef.xcodeproj -scheme FormatChefApp -configuration Debug -destination 'platform=macOS' test \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
@@ -102,6 +109,7 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel, macos-26-intel]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 

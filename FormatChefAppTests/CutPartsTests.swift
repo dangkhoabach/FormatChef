@@ -68,7 +68,7 @@ struct CutPartsTests {
 
 /// The window itself, off the screen, with real clicks.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["CI"] == nil, "clicks don't arrive in a window on the Macs of CI"))
 struct CutSheetTests {
     private func click(_ window: NSWindow, _ place: NSPoint) async throws {
         // Both at once: some controls wait for the button to come up and hold everything else until then.
