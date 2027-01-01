@@ -183,6 +183,10 @@ xcodebuild test -project FormatChef.xcodeproj -scheme FormatChefApp -destination
 The tests draw their own clips, and work in temporary folders of their own. Without the built
 ffmpeg, the ones that need it are skipped.
 
+`./scripts/try-command-line.sh <FormatChef.app>` converts a few files of each kind with a built app,
+the way somebody would in Terminal, and looks at what comes out. CI runs it on macOS 15 and on
+Intel Macs, which build nothing themselves.
+
 `./scripts/render-pages.sh <folder>` draws every page and the menu bar panel to PNG files, in
 English and light and in Vietnamese and dark, with sample clips it makes for the purpose.
 

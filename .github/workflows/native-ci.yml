@@ -14,6 +14,7 @@ on:
       - "FormatChef.xcodeproj/**"
       - "scripts/build-ffmpeg.sh"
       - "scripts/media-pins.sh"
+      - "scripts/try-command-line.sh"
       - ".github/workflows/native-ci.yml"
   pull_request:
     paths:
@@ -24,6 +25,7 @@ on:
       - "FormatChef.xcodeproj/**"
       - "scripts/build-ffmpeg.sh"
       - "scripts/media-pins.sh"
+      - "scripts/try-command-line.sh"
       - ".github/workflows/native-ci.yml"
 
 jobs:
@@ -70,8 +72,44 @@ jobs:
         if: ${{ !cancelled() }}
         run: cp Local.xcconfig.example Local.xcconfig
 
-      - name: Build FormatChefApp
+      - name: Test FormatChefApp
         if: ${{ !cancelled() }}
         run: |
-          xcodebuild -project FormatChef.xcodeproj -scheme FormatChefApp -configuration Debug build \
+          xcodebuild -project FormatChef.xcodeproj -scheme FormatChefApp -configuration Debug -destination 'platform=macOS' test \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+
+      # The app as it is released, for both chips in one, to be tried on the other Macs below.
+      - name: Build FormatChefApp for both chips
+        run: |
+          xcodebuild -project FormatChef.xcodeproj -scheme FormatChefApp -configuration Release -derivedDataPath build/ci build \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+          scripts/try-command-line.sh build/ci/Build/Products/Release/FormatChef.app
+          # A tar keeps what says that a file is a program; the upload alone does not.
+          tar -C build/ci/Build/Products/Release -cf FormatChef.tar FormatChef.app
+
+      - name: Keep the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: FormatChef
+          path: FormatChef.tar
+          retention-days: 3
+
+  # Nobody here has an Intel Mac, or a Mac with the macOS before: GitHub's are the only ones the app is ever started on.
+  other-macs:
+    needs: build-and-test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: FormatChef
+
+      - name: Try the command line
+        run: |
+          tar -xf FormatChef.tar
+          scripts/try-command-line.sh FormatChef.app
