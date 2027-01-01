@@ -18,7 +18,7 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$DOWNLOADS" "$STAGE/$NAME/scripts" release-output
 
 # Linked in: these have to be offered. The build tools are downloaded by the script.
-for library in FFMPEG LAME DAV1D SVTAV1 VPX OPUS WEBP ASS FREETYPE FRIBIDI HARFBUZZ JXL HIGHWAY BROTLI LCMS; do
+for library in FFMPEG LAME DAV1D SVTAV1 VPX OPUS OGG VORBIS WEBP ASS FREETYPE FRIBIDI HARFBUZZ JXL HIGHWAY BROTLI LCMS; do
   url_name="${library}_URL" sha_name="${library}_SHA256" version_name="${library}_VERSION"
   url=${!url_name} sha=${!sha_name}
   file="$DOWNLOADS/$(basename "$url")"

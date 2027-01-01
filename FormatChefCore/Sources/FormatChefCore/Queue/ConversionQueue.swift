@@ -150,6 +150,10 @@ public final class ConversionJob: Identifiable {
         // Files that differ can't go into one as they are, and neither can parts that start anywhere.
         if isJoined || options.parts != nil, settings.format.family == .video, settings.video.codec == .copy { return false }
         if isJoined || isSequence, settings.takesFrames { return false }
+        // Neither can a track of subtitles be joined or put together from parts.
+        if isJoined || options.parts != nil, settings.format.family == .subtitles { return false }
+        // One picture that stands still: it makes a film, or only the sound goes out.
+        if options.still != nil { return settings.format.family == .audio || settings.format.family == .video && settings.makesFilms }
         return info.map(settings.accepts) ?? false
     }
 
@@ -160,7 +164,7 @@ public final class ConversionJob: Identifiable {
         case .animation: return true
         case .video: return !CommandPlanner.keepsVideo(info, settings: settings, options: options)
         case .image: return settings.takesFrames
-        case .audio: return false
+        case .audio, .subtitles: return false
         }
     }
 
@@ -177,7 +181,7 @@ public final class ConversionJob: Identifiable {
         let encoder = switch isAnimation ? .copy : settings.video.codec {
         case .vp9: 6.0
         case .av1, .proRes: 1.5
-        case .h264, .hevc, .copy: 1.0
+        case .h264, .hevc, .mpeg4, .copy: 1.0
         }
         return max(0.1, seconds * pixels / (1920 * 1080) * frameRate / 30 * encoder)
     }
@@ -203,6 +207,8 @@ public final class ConversionQueue {
     public var folder: URL?
     /// How new files are named.
     public var nameTemplate = NameTemplate.standard
+    /// New files get the days of their originals.
+    public var keepsDates = false
     /// What a preset is called, for names with that in them.
     @ObservationIgnored public var presetName: (String) -> String? = { Preset.builtIn($0)?.name }
     /// Called when the last file asked for is done.
@@ -256,23 +262,27 @@ public final class ConversionQueue {
     public var startable: [ConversionJob] { jobs.filter(\.canStart) }
 
     /// Adds files; one already waiting in the list is not added twice. Without a preset each gets the one of its kind.
+    /// With a picture to show, each file of sound becomes a film. Those Finder's Quick Action found in the list already are among what is returned.
     /// `areStandardized`: their addresses are `standardizedFileURL`s already. For ten thousand files that is worth doing off the main thread.
     @discardableResult
-    public func add(_ files: [URL], preset: Preset? = nil, folder: URL? = nil, origin: ConversionJob.Origin = .user, areStandardized: Bool = false) -> [ConversionJob] {
+    public func add(
+        _ files: [URL], preset: Preset? = nil, folder: URL? = nil, origin: ConversionJob.Origin = .user, still: StillPicture? = nil, areStandardized: Bool = false
+    ) -> [ConversionJob] {
         let files = areStandardized ? files : files.map(\.standardizedFileURL)
         let listed = Set(jobs.filter { job in
             switch job.state { case .done, .failed, .cancelled: false; default: !job.isJoined && !job.isSequence && job.options.partNumber == nil }
         }.map(\.source))
-        if origin == .quickAction { startListed(Set(files)) }
-        var seen = origin == .shortcut ? [] : listed
+        let started = origin == .quickAction && still == nil ? startListed(Set(files), preset) : []
+        var seen = origin == .shortcut || still != nil ? [] : listed
         let added = files.filter { seen.insert($0).inserted }.map { file in
             let job = ConversionJob(source: file, preset: preset ?? presets[.video] ?? .initial(for: .video), origin: origin, folder: folder)
             job.hasSettings = preset != nil
+            job.options.still = still
             return job
         }
         jobs += added
         read(added)
-        return added
+        return started + added
     }
 
     // MARK: - Many pictures as one film
@@ -353,7 +363,7 @@ public final class ConversionQueue {
         job.presetID = preset.id
         job.settings = preset.settings
         // Pictures are far larger than films: hardly anything plays one of 24 megapixels.
-        if job.isSequence, job.settings.video.maxShortSide == nil, job.info?.video?.size.shortSide ?? 0 > ConversionSettings.shortSideOf4K { job.settings.video.maxShortSide = ConversionSettings.shortSideOf4K }
+        if job.isSequence || job.options.still != nil, job.settings.video.maxShortSide == nil, job.info?.video?.size.shortSide ?? 0 > ConversionSettings.shortSideOf4K { job.settings.video.maxShortSide = ConversionSettings.shortSideOf4K }
     }
 
     /// The pictures of a film again, each by itself.
@@ -379,14 +389,19 @@ public final class ConversionQueue {
 
     // MARK: - Reading files
 
-    /// Asked for in Finder while they were waiting in the list already: they start as they are set there.
-    private func startListed(_ files: Set<URL>) {
+    /// Asked for in Finder while they were waiting in the list already: they start as they are set there, or with what was chosen just now.
+    private func startListed(_ files: Set<URL>, _ preset: Preset?) -> [ConversionJob] {
         let asked = jobs.filter { files.contains($0.source) && !$0.isJoined && ($0.state == .reading || $0.canStart) }
         // Those still being read start when that is done.
         for job in asked { job.origin = .quickAction }
-        guard asked.contains(where: \.canStart), !isShuttingDown else { return }
+        if let preset {
+            apply(preset, to: Set(asked.map(\.id)))
+            for job in asked where job.state == .reading { (job.presetID, job.settings, job.hasSettings) = (preset.id, preset.settings, true) }
+        }
+        guard asked.contains(where: \.canStart), !isShuttingDown else { return asked }
         enqueue(Set(asked.map(\.id)))
         onStartedByItself?()
+        return asked
     }
 
     /// A few at a time: a folder of a thousand pictures must not start a thousand ffprobes.
@@ -410,11 +425,11 @@ public final class ConversionQueue {
     private func finishReading(_ job: ConversionJob, _ outcome: Result<MediaInfo, ConversionFailure>) {
         switch outcome {
         case .success(let info):
-            job.info = info
+            job.info = job.options.still.map { .still($0, info) } ?? info
             if !job.hasSettings {
-                let preset = presets[info.kind] ?? .initial(for: info.kind)
-                job.presetID = preset.id
-                job.settings = preset.settings
+                let kind = job.info?.kind ?? info.kind, preset = presets[kind] ?? .initial(for: kind)
+                give(preset, to: job)
+                if job.options.still != nil, !job.fits || job.settings.format.family != .video { give(.initial(for: kind), to: job) }
                 job.hasSettings = true
             }
             if job.origin == .watchedFolder, !job.fits { return remove([job.id]) }
@@ -475,13 +490,47 @@ public final class ConversionQueue {
         return (folder, name(1), count.map { name(max(1, $0)) })
     }
 
+    // MARK: - One picture and sound as a film
+
+    /// Whether the chosen files are one picture and nothing else but sound.
+    public func canMakeStillFilm(of ids: Set<UUID>) -> Bool {
+        guard ids.count > 1 else { return false }
+        let chosen = jobs.filter { ids.contains($0.id) }
+        return chosen.count { $0.info?.kind == .image } == 1 && chosen.allSatisfy { $0.isEditable && !$0.isJoined && ($0.info?.kind == .image || $0.info?.kind == .audio) }
+    }
+
+    /// Each file of sound becomes a film that shows the picture, which leaves the list.
+    @discardableResult
+    public func makeStillFilms(of ids: Set<UUID>) -> [ConversionJob] {
+        guard canMakeStillFilm(of: ids), let picture = jobs.first(where: { ids.contains($0.id) && $0.info?.kind == .image }), let size = picture.info?.imageSize else { return [] }
+        let films = jobs.filter { ids.contains($0.id) && $0.id != picture.id }
+        for film in films { show(StillPicture(file: picture.source, size: size), with: film.id) }
+        remove([picture.id])
+        return films
+    }
+
+    /// Makes a film of a file of sound, or only a file of sound of that film again.
+    public func show(_ still: StillPicture?, with id: UUID) {
+        guard let job = jobs.first(where: { $0.id == id }), job.isEditable, !job.isJoined, !job.isSequence, var info = job.info, info.kind == .audio || job.options.still != nil else { return }
+        let wasFilm = job.options.still != nil
+        (info.kind, info.video) = (.audio, nil)
+        job.options.still = still
+        job.options.parts = nil
+        job.info = still.map { .still($0, info) } ?? info
+        if (still != nil) != wasFilm {
+            let kind: MediaKind = still == nil ? .audio : .video, preset = presets[kind] ?? .initial(for: kind)
+            give(job.takes(preset.settings) && (still == nil || preset.settings.format.family == .video) ? preset : .initial(for: kind), to: job)
+        }
+        renew(job)
+    }
+
     // MARK: - Several files as one
 
     /// Whether those files can be made into one: at least two, all films or all sound, and not being converted.
     public func canJoin(_ ids: Set<UUID>) -> Bool {
         let chosen = jobs.filter { ids.contains($0.id) }
         let kinds = Set(chosen.map { $0.info?.kind })
-        return chosen.count > 1 && (kinds == [.video] || kinds == [.audio]) && chosen.allSatisfy { $0.isEditable && !$0.isSequence && ($0.info?.duration ?? 0) > 0 }
+        return chosen.count > 1 && (kinds == [.video] || kinds == [.audio]) && chosen.allSatisfy { $0.isEditable && !$0.isSequence && $0.options.still == nil && ($0.info?.duration ?? 0) > 0 }
     }
 
     /// Puts one file in place of several, in the order of the list. Each goes in as it was cut and cropped; the settings are those of the first.
@@ -537,7 +586,7 @@ public final class ConversionQueue {
 
     /// Several parts of the file become the new one, in the order they have in it.
     public func assemble(_ id: UUID, from parts: [TimeRangeCut]) {
-        guard parts.count > 1, let job = jobs.first(where: { $0.id == id }), job.isEditable, !job.isJoined, !job.isSequence else { return }
+        guard parts.count > 1, let job = jobs.first(where: { $0.id == id }), job.isEditable, !job.isJoined, !job.isSequence, job.options.still == nil else { return }
         job.options.cut = nil
         job.options.parts = parts
         // A track can't be taken apart with the film; drawn on the picture its text is there all the same.
@@ -630,7 +679,8 @@ public final class ConversionQueue {
 
     public func apply(_ preset: Preset, to ids: Set<UUID>) {
         for job in jobs where ids.contains(job.id) && job.isEditable {
-            guard let info = job.info, preset.settings.accepts(info), !preset.settings.takesFrames || job.takes(preset.settings) else { continue }
+            let isSpecial = preset.settings.takesFrames || preset.settings.format.family == .subtitles || job.options.still != nil
+            guard let info = job.info, preset.settings.accepts(info), !isSpecial || job.takes(preset.settings) else { continue }
             give(preset, to: job)
             renew(job)
         }
@@ -815,12 +865,11 @@ public final class ConversionQueue {
         job.progress = ConversionProgress()
         job.log = Converter.Log()
         let sequence = job.options.sequence, lists = lists
-        let converter = Converter(
-            ConversionRequest(source: job.source, info: info, settings: job.settings, options: job.options, folder: job.folder ?? folder,
+        var request = ConversionRequest(source: job.source, info: info, settings: job.settings, options: job.options, folder: job.folder ?? folder,
                               naming: .init(template: nameTemplate, preset: job.presetID.flatMap(presetName) ?? "", number: job.number),
-                              pictures: sequence.flatMap { lists.read($0.pictures.id)?.files($0.settings) } ?? [], isConfirmed: job.isConfirmed),
-            tools: tools, temporaryFiles: temporaryFiles
-        ) { [weak job] progress in
+                              pictures: sequence.flatMap { lists.read($0.pictures.id)?.files($0.settings) } ?? [], isConfirmed: job.isConfirmed)
+        request.keepsDates = keepsDates
+        let converter = Converter(request, tools: tools, temporaryFiles: temporaryFiles) { [weak job] progress in
             Task { @MainActor in if job?.isActive == true { job?.progress = progress } }
         }
         job.converter = converter

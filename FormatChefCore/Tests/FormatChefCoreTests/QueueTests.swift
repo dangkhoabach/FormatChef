@@ -224,7 +224,7 @@ struct QueueTests {
         try await makeTone(folder.file("b.wav"))
         let song = queue.add([folder.file("b.wav")])[0]
         #expect(song.state == .reading)
-        #expect(queue.add([folder.file("a.mp4"), folder.file("b.wav")], origin: .quickAction).isEmpty && film.state != .ready)
+        #expect(queue.add([folder.file("a.mp4"), folder.file("b.wav")], origin: .quickAction).map(\.id) == [film.id, song.id] && film.state != .ready)
         try await until { !queue.isWorking && song.hasEnded && song.state != .ready }
         // As it was set there.
         #expect(isDone(film) == false && film.state == .failed(.noAudio) || isDone(film))
@@ -248,5 +248,97 @@ struct QueueTests {
         #expect(!queue.isWorking && queue.sum.allDone && queue.sum.batch == 300 && queue.sum.batchFinished == 300 && queue.sum.measured == 300)
         queue.remove(Set(jobs.map(\.id)))
         #expect(queue.sum == QueueSum())
+    }
+}
+
+/// Files of sound shown with a picture, and what Finder asks for.
+@MainActor
+@Suite(.serialized, .enabled(if: tools.arePresent, "run scripts/build-ffmpeg.sh first"))
+struct StillFilmQueueTests {
+    let folder: Folder
+    let queue: ConversionQueue
+
+    init() throws {
+        folder = try Folder()
+        queue = ConversionQueue(tools: tools, temporaryFiles: folder.temporaryFiles, lists: folder.lists)
+    }
+
+    func until(_ condition: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(60)
+        while !condition() {
+            try #require(Date() < end, "waited too long: \(queue.jobs.map(\.state))")
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    func add(_ names: [String]) async throws -> [ConversionJob] {
+        for name in names {
+            switch (name as NSString).pathExtension {
+            case "png": try folder.write(Drawn.data(Drawn.photo(1, PixelSize(800, 600)), "public.png"), name)
+            case "wav": try await makeTone(folder.file(name), seconds: 2)
+            default: try await makeClip(folder.file(name), seconds: 1)
+            }
+        }
+        let jobs = queue.add(names.map(folder.file))
+        try await until { jobs.allSatisfy { $0.state != .reading } }
+        return jobs
+    }
+
+    @Test func aPictureAndSongsInTheListBecomeFilms() async throws {
+        let jobs = try await add(["cover.png", "a.wav", "b.wav", "film.mp4", "other.png"])
+        let ids = Set(jobs.prefix(3).map(\.id))
+        #expect(queue.canMakeStillFilm(of: ids))
+        for not in [[jobs[0], jobs[4]], [jobs[1], jobs[2]], [jobs[0]], [jobs[0], jobs[4], jobs[1]], [jobs[0], jobs[1], jobs[3]]] { #expect(!queue.canMakeStillFilm(of: Set(not.map(\.id)))) }
+        queue.presets[.video] = Preset.builtIn("container-only")
+        let films = queue.makeStillFilms(of: ids)
+        #expect(films.map(\.name) == ["a.wav", "b.wav"] && queue.jobs.count == 4)
+        // The usual preset leaves the picture as it is, and there is none yet.
+        #expect(films.allSatisfy { $0.info?.kind == .video && $0.info?.video?.size == PixelSize(800, 600) && $0.presetID == "plays-everywhere" && $0.canStart })
+        #expect(!films[0].takes(Preset.builtIn("gif")!.settings) && !films[0].takes(Preset.builtIn("under-10-mb")!.settings) && !films[0].takes(Preset.builtIn("every-frame")!.settings) && films[0].takes(Preset.builtIn("mp3")!.settings))
+        #expect(!queue.canJoin(Set(films.map(\.id))))
+        queue.apply(Preset.builtIn("gif")!, to: [films[0].id])
+        #expect(films[0].presetID == "plays-everywhere")
+        queue.show(nil, with: films[1].id)
+        #expect(films[1].info?.kind == .audio && films[1].presetID == "mp3" && films[1].info?.video == nil)
+
+        // The next launch still knows.
+        let saved = try JSONDecoder().decode([SavedJob].self, from: JSONEncoder().encode(queue.unfinished))
+        let later = ConversionQueue(tools: tools, temporaryFiles: folder.temporaryFiles, lists: folder.lists)
+        later.restore(saved)
+        try await until { later.jobs.allSatisfy { $0.state != .reading } }
+        #expect(later.jobs[0].info?.kind == .video && later.jobs[0].canStart)
+
+        queue.start([films[0].id])
+        try await until { films[0].hasEnded }
+        guard case .done(let result) = films[0].state else { Issue.record("\(films[0].state)"); return }
+        #expect(result.file.lastPathComponent == "a.mp4" && result.size == PixelSize(800, 600))
+    }
+
+    @Test func soundsSentWithAPictureStartAsFilms() async throws {
+        for name in ["a.wav", "b.wav"] { try await makeTone(folder.file(name), seconds: 1) }
+        try folder.write(Drawn.data(Drawn.photo(1, PixelSize(800, 600)), "public.png"), "cover.png")
+        queue.presets[.video] = Preset.builtIn("mp3")
+        let films = queue.add(["a.wav", "b.wav"].map(folder.file), origin: .quickAction, still: StillPicture(file: folder.file("cover.png"), size: PixelSize(800, 600)))
+        try await until { films.allSatisfy(\.hasEnded) }
+        #expect(folder.names.filter { $0.hasSuffix("mp4") } == ["a.mp4", "b.mp4"])
+    }
+
+    /// What is chosen in the panel counts, also for a file that was in the list with something else.
+    @Test func whatIsChosenInFinderGoesBeforeWhatTheListSays() async throws {
+        let listed = try await add(["a.wav"])
+        #expect(listed[0].presetID == "mp3")
+        let asked = queue.add([folder.file("a.wav")], preset: Preset.builtIn("flac"), origin: .quickAction)
+        #expect(asked.map(\.id) == listed.map(\.id) && queue.jobs.count == 1)
+        try await until { asked[0].hasEnded }
+        #expect(folder.names.contains("a.flac") && !folder.names.contains("a.mp3"))
+    }
+
+    @Test func theDaysOfTheOriginalStayWhenThatIsAskedFor() async throws {
+        let job = try await add(["a.wav"])[0], day = Date(timeIntervalSince1970: 1_400_000_000)
+        try FileManager.default.setAttributes([.modificationDate: day], ofItemAtPath: job.source.path)
+        queue.keepsDates = true
+        queue.start()
+        try await until { job.hasEnded }
+        #expect(try FileManager.default.attributesOfItem(atPath: folder.file("a.mp3").path)[.modificationDate] as? Date == day)
     }
 }

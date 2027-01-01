@@ -17,6 +17,7 @@ struct Inspector: View {
     private struct Kind: Equatable {
         var media: MediaKind
         var isSequence: Bool
+        var isStill: Bool
     }
 
     private var jobs: [ConversionJob] { controller.chosen.edited }
@@ -24,12 +25,12 @@ struct Inspector: View {
     var body: some View {
         VStack(spacing: 0) {
             if let job = jobs.first, let info = job.info {
-                let kind = Kind(media: info.kind, isSequence: job.isSequence)
+                let kind = Kind(media: info.kind, isSequence: job.isSequence, isStill: job.options.still != nil)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if jobs.count > 1 {
                             Text("Settings of \(jobs.count) files").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-                        } else if info.kind != .audio, !job.isSequence {
+                        } else if info.kind != .subtitles, info.kind != .audio || hasCover(job, info), !job.isSequence {
                             JobPicture(job: job, size: CGSize(width: 240, height: 122))
                         }
                         VStack(alignment: .leading, spacing: 6) {
@@ -45,6 +46,13 @@ struct Inspector: View {
                             Button { controller.makeFilm(of: controller.selection) } label: { Label("Make one video", systemImage: "film").frame(maxWidth: .infinity) }
                                 .sideButton()
                                 .help("One picture after the other, in the order of their names.")
+                        }
+                        if controller.chosen.canMakeStillFilm {
+                            Button { controller.makeStillFilms(of: controller.selection) } label: { Label("Make a video with the picture", systemImage: "film").frame(maxWidth: .infinity) }
+                                .sideButton()
+                                .help("The picture stands still while the sound plays. Several files of sound become several videos.")
+                        } else if info.kind == .audio || job.options.still != nil, !job.isJoined {
+                            StillMenu(jobs: jobs)
                         }
                         if jobs.count == 1, job.isJoined { JoinedFiles(job: job) }
                         if jobs.count == 1, let sequence = job.options.sequence { SequenceRows(job: job, sequence: sequence).id(job.id) }
@@ -64,7 +72,7 @@ struct Inspector: View {
                 // A moment after the upper ones: all of the cards at once would stop the window for longer than anybody should notice.
                 .onChange(of: kind, initial: true) { DispatchQueue.main.async { filled = kind } }
                 .onDisappear { filled = nil }
-                .sheet(isPresented: $isCutting) { CutSheet(job: job, info: info).inAppLanguage() }
+                .sheet(isPresented: $isCutting) { CutSheet(job: job, info: job.options.still == nil ? info : info.soundOnly).inAppLanguage() }
                 .sheet(isPresented: $isCropping) { CropSheet(job: job, info: info).inAppLanguage() }
             } else {
                 Text(controller.selection.isEmpty ? "Choose a file to see its settings" : "This file has no settings")
@@ -86,6 +94,10 @@ struct Inspector: View {
 
     private var canChange: Bool { controller.chosen.canChange }
 
+    private func hasCover(_ job: ConversionJob, _ info: MediaInfo) -> Bool {
+        switch job.options.cover { case .none?: false; case .replace: true; default: info.coverIndex != nil }
+    }
+
     private func change(_ body: (inout ConversionSettings) -> Void) { controller.queue.change(Set(jobs.map(\.id)), body) }
 
     // MARK: - Preset
@@ -94,7 +106,7 @@ struct Inspector: View {
         let preset = PresetStore.shared.preset(job.presetID)
         let isMixed = controller.chosen.haveDifferentSettings
         return Menu {
-            PresetMenuItems(groups: PresetGroup.possible(for: info.kind), chosen: isMixed ? nil : preset?.id, isOffered: { !(job.isSequence || job.isJoined) || job.takes($0.settings) }) { controller.queue.apply($0, to: Set(jobs.map(\.id))) }
+            PresetMenuItems(groups: PresetGroup.possible(for: info.kind), chosen: isMixed ? nil : preset?.id, isOffered: { !(job.isSequence || job.isJoined || job.options.still != nil || $0.settings.format.family == .subtitles) || job.takes($0.settings) }) { controller.queue.apply($0, to: Set(jobs.map(\.id))) }
             Divider()
             Button("Save as a Preset…") {
                 newName = Words.summary(job.settings)
@@ -157,6 +169,40 @@ struct Inspector: View {
     }
 
     private var logged: ConversionJob? { controller.chosen.logged }
+}
+
+/// Shows a picture while the sound plays, which makes a video of it, or only makes sound of it again.
+private struct StillMenu: View {
+    let jobs: [ConversionJob]
+    private let controller = QueueController.shared
+
+    var body: some View {
+        let ids = Set(jobs.map(\.id)), isFilm = jobs.contains { $0.options.still != nil }
+        Menu {
+            if jobs.allSatisfy({ $0.info?.coverSize != nil }) { Button("Its Own Cover") { controller.showOwnCover(with: ids) } }
+            Button("Choose a Picture…") { controller.chooseStill(for: ids) }
+            if isFilm {
+                Divider()
+                Button("None, Only the Sound") { controller.showNothing(with: ids) }
+            }
+        } label: {
+            Label(isFilm ? "Another picture" : "Make a video with a picture", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .sideButton()
+        .wide()
+        .help("The picture stands still while the sound plays.")
+    }
+}
+
+extension MediaInfo {
+    /// A film of one picture is cut by its sound: there is nothing else in it that moves.
+    var soundOnly: MediaInfo {
+        var info = self
+        (info.kind, info.video) = (.audio, nil)
+        return info
+    }
 }
 
 /// Where new files go. Settings has the same choice.
@@ -268,6 +314,7 @@ private struct SettingsRows: View {
     private var rows: some View {
         formatRow(OutputFormat.formats(settings.format.family))
         switch settings.format.family {
+        case .subtitles: subtitleRows
         case .video: videoRows
         case .audio: audioRows
         case .animation: animationRows
@@ -309,11 +356,12 @@ private struct SettingsRows: View {
         }
         if settings.video.codec != .copy {
             if settings.video.codec != .proRes { rateRows }
+            let isStill = job.options.still != nil
             // Of a film from pictures it stands with the shape of the frame, and how fast they follow each other has a place of its own.
             if !(job.isSequence && isSingle) {
                 row("Size") { FilmSizes(settings: settings, info: info, choice: value(\.video.maxShortSide)) }
             }
-            if !job.isSequence {
+            if !job.isSequence, !isStill {
                 row("Frame rate") {
                     Picker("Frame rate", selection: value(\.video.maxFrameRate)) {
                         Text("Original").tag(Double?.none)
@@ -321,11 +369,11 @@ private struct SettingsRows: View {
                     }
                 }
             }
-            turnRow
+            if !isStill { turnRow }
             if info.video?.isHDR == true, settings.video.codec != .h264 {
                 row("Keep HDR") { Toggle("Keep HDR", isOn: value(\.video.keepsHDR)).toggleStyle(.switch).controlSize(.mini) }
             }
-            if settings.video.codec == .proRes, job.isSequence || info.video?.hasAlpha == true || settings.video.keepsTransparency == true {
+            if settings.video.codec == .proRes || settings.video.codec == .vp9, !isStill, job.isSequence || info.video?.hasAlpha == true || settings.video.keepsTransparency == true {
                 row("Keep transparency") {
                     Toggle("Keep transparency", isOn: Binding(get: { settings.video.keepsTransparency == true }, set: { new in change { $0.video.keepsTransparency = new ? true : nil } })).toggleStyle(.switch).controlSize(.mini)
                 }
@@ -391,7 +439,7 @@ private struct SettingsRows: View {
                 Text("Quality").tag(RateKind.quality)
                 Text("Bit rate").tag(RateKind.bitRate)
                 // Pictures are encoded once: there is no film yet to try sizes on.
-                if !job.isSequence { Text("Under a size").tag(RateKind.targetSize) }
+                if !job.isSequence, job.options.still == nil { Text("Under a size").tag(RateKind.targetSize) }
             }
         }
         switch settings.video.rate {
@@ -428,23 +476,33 @@ private struct SettingsRows: View {
 
     @ViewBuilder
     private var audioRows: some View {
-        if !settings.format.isLossless { bitRateRow("Quality") }
-        row("Channels") {
-            Picker("Channels", selection: value(\.audio.channels)) {
-                Text("Original").tag(Int?.none)
-                Text("Stereo").tag(Int?.some(2))
-                Text("Mono").tag(Int?.some(1))
+        let isKept = CommandPlanner.keepsSound(info, settings: settings, options: job.options)
+        if isKept || CommandPlanner.canKeepSound(info, settings: settings, options: job.options) {
+            row("The sound as it is") {
+                Toggle("The sound as it is", isOn: Binding(get: { isKept }, set: { new in change { $0.audio.keepsSound = new } })).toggleStyle(.switch).controlSize(.mini)
             }
+            if isKept { note(Text("Nothing is encoded, so nothing gets worse, and it takes a moment.")) }
         }
-        if settings.format != .opus {
-            row("Sample rate") {
-                Picker("Sample rate", selection: value(\.audio.sampleRate)) {
+        if !isKept {
+            if !settings.format.isLossless { bitRateRow("Quality") }
+            row("Channels") {
+                Picker("Channels", selection: value(\.audio.channels)) {
                     Text("Original").tag(Int?.none)
-                    ForEach([48_000, 44_100, 22_050], id: \.self) { Text(verbatim: "\(Words.number(Double($0) / 1000)) kHz").tag(Int?.some($0)) }
+                    Text("Stereo").tag(Int?.some(2))
+                    Text("Mono").tag(Int?.some(1))
+                }
+            }
+            if settings.format != .opus {
+                row("Sample rate") {
+                    Picker("Sample rate", selection: value(\.audio.sampleRate)) {
+                        Text("Original").tag(Int?.none)
+                        ForEach([48_000, 44_100, 22_050], id: \.self) { Text(verbatim: "\(Words.number(Double($0) / 1000)) kHz").tag(Int?.some($0)) }
+                    }
                 }
             }
         }
         if isSingle, info.audio.count > 1 { soundRows }
+        coverRow
         loudnessRow
         speedRow
         cutRow
@@ -457,6 +515,39 @@ private struct SettingsRows: View {
         if let own = try? ExtraArguments(settings.ffmpegArguments), !own.videoFilters.isEmpty, settings.format.family == .audio || CommandPlanner.keepsVideo(info, settings: settings, options: job.options) {
             note(Text("The picture isn't encoded here, so filters for it do nothing."))
         }
+    }
+
+    /// Only songs have one, and only some formats hold it.
+    @ViewBuilder
+    private var coverRow: some View {
+        if isSingle, info.kind == .audio, !job.isJoined, settings.format.holdsCover {
+            row("Cover") {
+                Menu {
+                    if info.coverIndex != nil { Toggle("Its own", isOn: Binding(get: { job.options.cover == nil }, set: { _ in QueueController.shared.setCover(nil, for: job.id) })) }
+                    Toggle("None", isOn: Binding(get: { job.options.cover == CoverChoice.none || job.options.cover == nil && info.coverIndex == nil }, set: { _ in QueueController.shared.setCover(CoverChoice.none, for: job.id) }))
+                    if case .replace(let file) = job.options.cover { Toggle(isOn: .constant(true)) { Text(verbatim: file.lastPathComponent) } }
+                    Divider()
+                    Button("Choose a Picture…") { QueueController.shared.chooseCover(for: job.id) }
+                } label: {
+                    if case .replace(let file) = job.options.cover { Text(verbatim: file.lastPathComponent) } else if job.options.cover == nil, info.coverIndex != nil { Text("Its own") } else { Text("None") }
+                }
+            }
+        }
+    }
+
+    // MARK: Subtitles
+
+    @ViewBuilder
+    private var subtitleRows: some View {
+        let tracks = info.subtitles.enumerated().filter(\.element.isText)
+        if isSingle, tracks.count > 1 {
+            row("Subtitles") {
+                Picker("Subtitles", selection: Binding(get: { job.options.subtitleTrack ?? tracks[0].element.index }, set: { new in queue.changeOptions(job.id) { $0.subtitleTrack = new } })) {
+                    ForEach(tracks, id: \.element.index) { number, track in Text(verbatim: Words.track(track, number: number + 1)).tag(track.index) }
+                }
+            }
+        }
+        if info.kind != .subtitles { cutRow }
     }
 
     private var loudnessRow: some View {
@@ -473,7 +564,7 @@ private struct SettingsRows: View {
 
     @ViewBuilder
     private var speedRow: some View {
-        if !job.isSequence { row("Speed") {
+        if !job.isSequence, job.options.still == nil { row("Speed") {
             Picker("Speed", selection: Binding(get: { settings.speed ?? 1 }, set: { new in change { $0.speed = new == 1 ? nil : new } })) {
                 ForEach([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4], id: \.self) { speed in
                     if speed == 1 { Text("Original").tag(speed) } else { Text(verbatim: "\(Words.number(speed, digits: 2))×").tag(speed) }
@@ -600,8 +691,42 @@ private struct SettingsRows: View {
         }
     }
 
+    private enum PictureRate { case quality, size }
+
+    /// By how it looks, or by what it may weigh.
+    @ViewBuilder
+    private var weightRows: some View {
+        let isLossless = settings.format.isLossless, title: LocalizedStringKey = isLossless ? "Size of the file" : "Quality or size"
+        row(title) {
+            Picker(title, selection: Binding<PictureRate>(get: { settings.image.maxBytes == nil ? .quality : .size }, set: { new in change { $0.image.maxBytes = new == .size ? 500_000 : nil } })) {
+                Text(isLossless ? "Any" : "Quality").tag(PictureRate.quality)
+                Text("Under a size").tag(PictureRate.size)
+            }
+        }
+        if let bytes = settings.image.maxBytes {
+            row("Under") {
+                NumberField(value: Int(bytes / 1000), range: 10...100_000, unit: "KB") { new in change { $0.image.maxBytes = Int64(new) * 1000 } }
+            }
+            note(isLossless ? Text("Never larger than this: the picture gets as small as it has to.") : Text("Never larger than this, at the best quality that fits. The picture only gets smaller when it has to."))
+        } else {
+            qualityRow
+        }
+    }
+
+    @ViewBuilder
+    private var iconRows: some View {
+        note(settings.format == .ico ? Text("Every size from 16 to 256 pixels in one file, none larger than the picture. What isn't square gets see-through edges.")
+            : Text("Every size macOS asks for, from 16 to 1024 pixels, none larger than the picture. What isn't square gets see-through edges."))
+        cropRow
+    }
+
     @ViewBuilder
     private var imageRows: some View {
+        if settings.format.isIcon { iconRows } else { pictureRows }
+    }
+
+    @ViewBuilder
+    private var pictureRows: some View {
         resizeRows()
         let isKept = info.canGiveJPEGBack(settings, crop: job.options.crop)
         if isKept {
@@ -610,7 +735,7 @@ private struct SettingsRows: View {
             }
             if settings.image.lossless != false { note(Text("This JPEG XL was made from a JPEG. You get that file back, byte for byte.")) }
         }
-        if settings.format == .jxl {
+        if settings.format == .jxl, settings.image.maxBytes == nil {
             row("Keep every pixel") {
                 Toggle("Keep every pixel", isOn: Binding(get: { settings.image.lossless == true }, set: { new in change { $0.image.lossless = new ? true : nil } })).toggleStyle(.switch).controlSize(.mini)
             }
@@ -618,13 +743,16 @@ private struct SettingsRows: View {
                 note(settings.image.keepsMetadata ? Text("The JPEG is packed as it is, and FormatChef can give the very same file back.") : Text("The picture is packed as it is. With its details taken out, the very same JPEG can't be had back."))
             }
         }
-        if !(settings.format == .jxl && settings.image.lossless == true), !(isKept && settings.image.lossless != false) { qualityRow }
-        if settings.format == .jpeg, settings.image.resize == .original, ["JPG", "JPEG"].contains(info.formatName) {
+        if !(settings.format == .jxl && settings.image.lossless == true), !(isKept && settings.image.lossless != false) { weightRows }
+        if settings.format == .pdf { note(Text("Each picture becomes a page, at the size it says it has or fitted to A4.")) }
+        if settings.format == .jpeg, settings.image.maxBytes == nil, settings.image.resize == .original, ["JPG", "JPEG"].contains(info.formatName) {
             note(Text("This already is a JPEG. Encoding it again costs a little quality and can make it larger."))
         }
         cropRow
-        row("Keep photo details") {
-            Toggle("Keep photo details", isOn: value(\.image.keepsMetadata)).toggleStyle(.switch).controlSize(.mini).help("Date, place and camera")
+        if settings.format.holdsPhotoDetails {
+            row("Keep photo details") {
+                Toggle("Keep photo details", isOn: value(\.image.keepsMetadata)).toggleStyle(.switch).controlSize(.mini).help("Date, place and camera")
+            }
         }
     }
 
@@ -651,7 +779,7 @@ private struct SettingsRows: View {
 private extension SettingsRows {
     @ViewBuilder
     var cropRow: some View {
-        if isSingle, !job.isJoined, !job.isSequence, let size = info.video?.size ?? info.imageSize {
+        if isSingle, !job.isJoined, !job.isSequence, job.options.still == nil, let size = info.video?.size ?? info.imageSize {
             let isTurned = job.turn % 180 == 90
             row("Crop") {
                 Button { isCropping = true } label: {

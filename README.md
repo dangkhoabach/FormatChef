@@ -11,16 +11,20 @@ else to install, and nothing leaves your Mac.
 ## What it does
 
 - **Reads almost anything.** MP4, MOV, MKV, WebM, AVI, WMV, FLV, MPEG, camera and phone video,
-  music in every common format, and pictures macOS can open. Drop files or whole folders on the
-  window or the Dock icon, or use Open With in Finder.
+  music in every common format, pictures macOS can open, SVG drawings, QOI, PCX, and subtitles. Drop
+  files or whole folders on the window or the Dock icon, or use Open With in Finder.
+- **Converts without opening it.** Choose FormatChef under Quick Actions in Finder, or drop files on the
+  icon in the menu bar: a small panel offers what these files can become, one click converts them, and
+  it shows the new file when it is there.
 - **Shows what you gain.** Each file has two bars: the original above, the new file below, on the
   same scale. For video and most sound the size is estimated before you start, and the lower bar fills
   as the file is written.
 - **Presets by purpose.** Plays everywhere, smaller, smallest, for older devices, for editing, for
-  the web, under 10, 25, 50 or 100 MB, or only another container. Keep your own settings as
-  presets and share them as a file.
+  the web, for old players, under 10, 25, 50 or 100 MB, or only another container. Keep your own
+  settings as presets and share them as a file.
 - **Under a size, for real.** Say how many megabytes and the new file is never larger. When the
-  picture has to get smaller for that, FormatChef picks the size by trying a few seconds first.
+  picture has to get smaller for that, FormatChef picks the size by trying a few seconds first. Photos
+  too: under 200 KB, 500 KB or what you type, at the best quality that fits.
 - **Encodes only when it has to.** A file that already is what you asked for is only repacked, in
   seconds and without losing anything.
 - **Cuts.** Pick the part to keep on a strip of the film: to the frame, or fast without encoding,
@@ -32,19 +36,23 @@ else to install, and nothing leaves your Mac.
 - **Joins.** Several films or sounds into one, each as it was cut and cropped. Films of another
   shape get black edges, and a film without sound gets silence.
 - **Speed.** From a quarter to four times. Voices keep their pitch.
-- **Sound.** To MP3, M4A (AAC or ALAC), Opus, FLAC, WAV and AIFF. In a video, keep every track,
-  one of them, none, or put another file's sound in. Quiet and loud files can be brought to the
-  same loudness: −14, −16 or −23 LUFS.
-- **Subtitles.** Add SRT, ASS or VTT as a track, or draw it onto the picture. Old encodings of
-  Vietnamese are recognised.
+- **Sound.** To MP3, M4A (AAC or ALAC), Opus, FLAC, WAV, AIFF, OGG, WavPack, AC3 and ringtones for
+  iPhone. Change or remove the cover of a song without encoding its sound again. In a video, keep
+  every track, one of them, none, or put another file's sound in. Quiet and loud files can be brought
+  to the same loudness: −14, −16 or −23 LUFS.
+- **Subtitles.** Add SRT, ASS or VTT as a track, or draw it onto the picture. Turn one into another, or
+  take them out of a film. Old encodings of Vietnamese are recognised.
 - **Moving and still pictures.** Parts of a video as GIF, animated WebP or APNG. Pictures in batches
-  to JPEG, PNG, HEIC, AVIF, WebP, JPEG XL and TIFF, resized, with or without the camera and place in
-  them.
+  to JPEG, PNG, HEIC, AVIF, WebP, JPEG XL, TIFF, PDF, JPEG 2000, PSD and BMP, resized, with or without
+  the camera and place in them. Icons for Windows, the web and Mac apps (ICO, ICNS) with every size
+  inside.
+- **A picture and a song to a video.** The picture stands still while the sound plays, for sites that only
+  take videos.
 - **Pictures to a video.** A folder of pictures becomes one film: a time-lapse, rendered frames, a
   slide show. Any kind macOS can open, RAW too, mixed sizes and shapes, by name or by the date taken.
   Say how many pictures a second, how long each one stays, or how long the film should be. None is left
   out: missing numbers are listed, a damaged picture is named, and the frames of the new film are
-  counted. Transparency stays in GIF, animated WebP, APNG and ProRes 4444.
+  counted. Transparency stays in GIF, animated WebP, APNG, WebM and ProRes 4444.
 - **A video to pictures.** Every frame, one in so many, so many a second, the key frames, one for each
   scene, or the one at a moment, as PNG, JPEG, TIFF or WebP in a folder of their own. How many there
   will be and how much room they take is shown first, and more than 5,000 are only written once you
@@ -67,10 +75,13 @@ else to install, and nothing leaves your Mac.
 - **By itself.** Watch folders, such as the one your screen recordings go to, and what comes in is
   converted with the preset you chose. In Finder there is a Quick Action, and in the Shortcuts app
   there are the actions Convert Files and Make Video from Pictures.
+- **In Terminal.** `formatchef *.heic --to jpg --quality 90` uses the same presets and programs as the
+  window. Settings shows the one line that puts it in your path, and `formatchef --help` the rest.
 
 Originals are never changed, moved or deleted, and a file that is already there is never replaced:
-the new one gets a number. A damaged original is converted as far as it can be read, and the list
-says where it breaks off. Every conversion can show the exact ffmpeg command and its log.
+the new one gets a number. It can have the dates of the original. A damaged original is converted as
+far as it can be read, and the list says where it breaks off. Every conversion can show the exact
+ffmpeg command and its log.
 
 It runs in English and Vietnamese, light and dark.
 
@@ -131,6 +142,7 @@ Applications.
   out of an HDR film. Edits kept in a file beside a picture (`.aae`, `.xmp`) are not applied.
 - A film from pictures can't be made to fit under a size, and pictures can't be taken out of joined
   files. WebP pictures are slow to write.
+- Drawings (SVG) become pictures, not the other way round. What one loads from the internet is left out.
 - JPEG XL opens on macOS 14 and later, and not in every browser and app elsewhere.
 - Folders are watched while FormatChef runs, not the folders inside them. Pictures that come into one
   are converted one by one, not made into a film.
@@ -142,7 +154,7 @@ Applications.
   hands the pictures of a film to ffmpeg one by one, places the new file, and keeps the queue. It is
   tested headless, whole conversions included.
 - **`FormatChefApp`** (SwiftUI and AppKit): the window, the menu bar panel, watched folders, the
-  Shortcuts actions, settings and updates.
+  quick panel, the Shortcuts actions, the command line, settings and updates.
 - **`FormatChefAction`**: Finder's Quick Action, which only hands the files to the app.
 - **ffmpeg and ffprobe** are separate programs inside the app, built from pinned sources by
   [`scripts/build-ffmpeg.sh`](scripts/build-ffmpeg.sh) without GPL or nonfree parts. Still pictures

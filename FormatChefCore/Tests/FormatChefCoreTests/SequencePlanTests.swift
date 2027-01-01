@@ -35,7 +35,7 @@ struct SequencePlanTests {
     @Test func everyBuiltInPresetForFilmsTakesPicturesOrSaysNo() throws {
         for preset in Preset.builtIn {
             let options = options(), accepts = preset.settings.accepts(.sequence(options.sequence!))
-            #expect(accepts == (["plays-everywhere", "smaller", "smallest", "older-devices", "editing", "transparent", "web", "gif", "animated-webp", "apng"].contains(preset.id)), "\(preset.id)")
+            #expect(accepts == (["plays-everywhere", "smaller", "smallest", "older-devices", "editing", "transparent", "web", "transparent-web", "avi", "ts", "gif", "animated-webp", "apng"].contains(preset.id)), "\(preset.id)")
             if accepts {
                 let plan = try plan(preset.settings, options)
                 #expect(plan.frames != nil && plan.frameCount == 300 && plan.duration == 10, "\(preset.id)")

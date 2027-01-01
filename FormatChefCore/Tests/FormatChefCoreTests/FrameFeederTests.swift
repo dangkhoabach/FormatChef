@@ -288,7 +288,7 @@ struct FrameFeederTests {
     /// A busy Mac may take seconds for a large picture. Whoever stops the film doesn't wait for it, nor for those in line behind it.
     @Test func stoppingWaitsForNoPicture() async throws {
         let folder = try Folder(), slow = folder.file("slow"), names = (0..<8).map { "\($0).jpg" }
-        try folder.write(Data("#!/bin/sh\nsleep 4\n".utf8), "slow")
+        try folder.write(Data("#!/bin/sh\nexec sleep 60\n".utf8), "slow")
         try folder.write(try Drawn.data(Self.cornered(PixelSize(320, 240))), names)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: slow.path)
         var tools = tools
@@ -299,7 +299,7 @@ struct FrameFeederTests {
         let started = Date()
         run.cancel()
         #expect(await run.value == .stopped)
-        #expect(Date().timeIntervalSince(started) < 2)
+        #expect(Date().timeIntervalSince(started) < 20)
     }
 
     @Test func nobodyGetsMemoryOnceItIsOver() throws {

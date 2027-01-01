@@ -23,6 +23,8 @@ final class QueueController {
     @ObservationIgnored private var toConfirm: [UUID] = []
     /// One picture was chosen for a film.
     var lacksPictures = false
+    /// The picture chosen for a song is none; its name.
+    var cannotRead: String?
 
     @ObservationIgnored private var activity: NSObjectProtocol?
     @ObservationIgnored private var intake: Task<Void, Never>?
@@ -68,6 +70,12 @@ final class QueueController {
         }
     }
 
+    /// From Finder's Quick Action, or let go on the icon in the menu bar.
+    func takeFromFinder(_ files: [URL], under place: NSRect? = nil) {
+        guard !files.isEmpty else { return }
+        if settings.settings.asksFirst { QuickPicker.shared.ask(files, under: place) } else { addFromQuickAction(files) }
+    }
+
     func addFromQuickAction(_ files: [URL]) {
         intake = Task { [before = intake] in
             await before?.value
@@ -78,9 +86,9 @@ final class QueueController {
 
     /// Files nobody opened the window for: from Finder's Quick Action, a watched folder or Shortcuts. They start by themselves.
     @discardableResult
-    func convert(_ files: [URL], preset: Preset? = nil, folder: URL? = nil, origin: ConversionJob.Origin) -> [ConversionJob] {
+    func convert(_ files: [URL], preset: Preset? = nil, folder: URL? = nil, origin: ConversionJob.Origin, still: StillPicture? = nil) -> [ConversionJob] {
         useSettings()
-        return queue.add(files, preset: preset, folder: folder, origin: origin)
+        return queue.add(files, preset: preset, folder: folder, origin: origin, still: still)
     }
 
     /// Converts the files and gives the new ones, in the same order; of pictures taken out of a film, each of them. For Shortcuts, which takes them from there.
@@ -93,6 +101,12 @@ final class QueueController {
         useSettings()
         guard let film = queue.makeFilm(from: pictures, preset: preset, settings: settings, keepsOrder: true, folder: folder, origin: .shortcut) else { throw IntentFailure.noPictures }
         return try await results(of: [film])[0]
+    }
+
+    /// The same for Finder: it stays in the list, and takes the pictures in the order of their names.
+    func film(from pictures: [URL]) -> ConversionJob? {
+        useSettings()
+        return queue.makeFilm(from: pictures, origin: .quickAction)
     }
 
     /// Waits for them, and takes them off the list again.
@@ -123,6 +137,7 @@ final class QueueController {
     private func useSettings() {
         queue.folder = settings.folder
         queue.nameTemplate = settings.settings.nameTemplate.map(NameTemplate.init) ?? .standard
+        queue.keepsDates = settings.settings.keepsDates
         for kind in MediaKind.allCases { queue.presets[kind] = preset(for: kind) }
     }
 
@@ -157,6 +172,54 @@ final class QueueController {
         follow(queue.makeFilm(of: ids))
     }
 
+    /// Each chosen file of sound with the one chosen picture.
+    func makeStillFilms(of ids: Set<UUID>) {
+        useSettings()
+        let films = queue.makeStillFilms(of: ids)
+        if !films.isEmpty { selection = Set(films.map(\.id)) }
+    }
+
+    /// Asks for a picture to show while these files of sound play.
+    func chooseStill(for ids: Set<UUID>) {
+        guard let file = Self.choosePicture() else { return }
+        Task {
+            guard let info = try? await AppPaths.tools.inspect(file), info.kind == .image, let size = info.imageSize else { return cannotRead = file.lastPathComponent }
+            useSettings()
+            for id in ids { queue.show(StillPicture(file: file, size: size), with: id) }
+        }
+    }
+
+    func showOwnCover(with ids: Set<UUID>) {
+        useSettings()
+        for job in queue.jobs where ids.contains(job.id) {
+            if let size = job.info?.coverSize { queue.show(StillPicture(file: nil, size: size), with: job.id) }
+        }
+    }
+
+    func showNothing(with ids: Set<UUID>) {
+        useSettings()
+        for id in ids { queue.show(nil, with: id) }
+    }
+
+    /// Asks for the cover of a song. What its sound already is stays as it is, where the new file can hold it.
+    func chooseCover(for id: UUID) {
+        guard let file = Self.choosePicture() else { return }
+        setCover(.replace(file), for: id)
+    }
+
+    func setCover(_ cover: CoverChoice?, for id: UUID) {
+        queue.changeOptions(id) { $0.cover = cover }
+        guard cover != nil, let job = queue.jobs.first(where: { $0.id == id }), job.settings.audio.keepsSound == nil, let info = job.info,
+              CommandPlanner.canKeepSound(info, settings: job.settings, options: job.options) else { return }
+        queue.change([id]) { $0.audio.keepsSound = true }
+    }
+
+    private static func choosePicture() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     private func follow(_ film: ConversionJob?) {
         guard let film else { return }
         selection = [film.id]
@@ -177,11 +240,12 @@ final class QueueController {
         var canChange = false
         var canJoin = false
         var canMakeFilm = false
+        var canMakeStillFilm = false
         /// The first that has something in its log.
         var logged: ConversionJob?
 
         static func == (one: Self, other: Self) -> Bool {
-            one.haveDifferentSettings == other.haveDifferentSettings && one.canChange == other.canChange && one.canJoin == other.canJoin && one.canMakeFilm == other.canMakeFilm
+            one.haveDifferentSettings == other.haveDifferentSettings && one.canChange == other.canChange && one.canJoin == other.canJoin && one.canMakeFilm == other.canMakeFilm && one.canMakeStillFilm == other.canMakeStillFilm
                 && one.logged === other.logged && one.edited.elementsEqual(other.edited, by: ===)
         }
     }
@@ -201,12 +265,13 @@ final class QueueController {
         if !selection.isEmpty {
             let selected = queue.jobs.filter { selection.contains($0.id) }
             if let first = selected.first(where: { $0.info != nil }), let kind = first.info?.kind {
-                chosen.edited = selected.filter { $0.info?.kind == kind && $0.isSequence == first.isSequence }
+                chosen.edited = selected.filter { $0.info?.kind == kind && $0.isSequence == first.isSequence && ($0.options.still == nil) == (first.options.still == nil) }
                 chosen.haveDifferentSettings = chosen.edited.contains { $0.settings != first.settings }
             }
             chosen.canChange = chosen.edited.contains(where: \.isEditable)
             chosen.canJoin = queue.canJoin(selection)
             chosen.canMakeFilm = queue.canMakeFilm(of: selection)
+            chosen.canMakeStillFilm = queue.canMakeStillFilm(of: selection)
             chosen.logged = selected.first { !$0.log.commands.isEmpty }
         }
         if chosen != self.chosen { self.chosen = chosen }
@@ -278,7 +343,9 @@ final class QueueController {
 
     // MARK: - Presets
 
-    func preset(for kind: MediaKind) -> Preset {
+    func preset(for kind: MediaKind) -> Preset { Self.usualPreset(for: kind, settings: settings, presets: presets) }
+
+    static func usualPreset(for kind: MediaKind, settings: SettingsStore, presets: PresetStore) -> Preset {
         presets.preset(settings.settings.presetIDs[kind.rawValue]) ?? .initial(for: kind)
     }
 
@@ -354,7 +421,7 @@ final class QueueController {
     private func finished() {
         updateActivity()
         // Nobody is looking at the window: a Quick Action that came to nothing would go unnoticed.
-        if queue.jobs.contains(where: { if case .failed = $0.state { $0.origin == .quickAction } else { false } }), !AppPaths.isTestHost { WindowPresenter.show(.failed) }
+        if queue.jobs.contains(where: { if case .failed = $0.state { $0.origin == .quickAction && !QuickPicker.shared.isShowing($0) } else { false } }), !AppPaths.isTestHost { WindowPresenter.show(.failed) }
         guard settings.settings.notifies else { return }
         let jobs = queue.jobs
         let done = jobs.count { if case .done = $0.state { true } else { false } }

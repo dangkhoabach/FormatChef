@@ -47,6 +47,7 @@ public struct MediaTools: Sendable {
     public func inspect(_ file: URL) async throws -> MediaInfo {
         guard FileManager.default.fileExists(atPath: file.path) else { throw ConversionFailure.sourceMissing }
         guard !Self.pointers.contains(file.pathExtension.lowercased()) else { throw ConversionFailure.pointsAtOtherFiles }
+        if Self.isDrawing(file) { return try await inspectDrawing(file) }
         if let picture = ImageConverter.inspect(file) { return picture }
         guard arePresent else { throw ConversionFailure.toolMissing }
         let info = try await probe(file)
@@ -83,8 +84,11 @@ public struct MediaTools: Sendable {
     }
 
     /// Bytes of each picture in the file, in the order written.
-    func packetSizes(of file: URL) async throws -> [Int] {
-        try await output(ffprobe, ["-v", "error", "-protocol_whitelist", "file,pipe,fd", "-select_streams", "v:0", "-show_entries", "packet=size", "-of", "csv=p=0", file.path])
+    func packetSizes(of file: URL) async throws -> [Int] { try await packetSizes("v:0", file) }
+    func packetSizes(ofSound file: URL) async throws -> [Int] { try await packetSizes("a:0", file) }
+
+    private func packetSizes(_ stream: String, _ file: URL) async throws -> [Int] {
+        try await output(ffprobe, ["-v", "error", "-protocol_whitelist", "file,pipe,fd", "-select_streams", stream, "-show_entries", "packet=size", "-of", "csv=p=0", file.path])
             .compactMap { Int($0.prefix { $0.isNumber }) }
     }
 

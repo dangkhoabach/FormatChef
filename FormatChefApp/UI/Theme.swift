@@ -69,6 +69,12 @@ extension View {
         }
     }
 
+    /// A menu as wide as it can be: it doesn't follow its label there.
+    @ViewBuilder
+    func wide() -> some View {
+        if #available(macOS 26, *) { buttonSizing(.flexible) } else { frame(maxWidth: .infinity) }
+    }
+
     /// The selection of a list row, in place of the one macOS draws: that
     /// one is as strong as the accent, and the row's own colours can't be
     /// read on it.

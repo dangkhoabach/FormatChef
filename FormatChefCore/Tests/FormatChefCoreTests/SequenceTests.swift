@@ -252,7 +252,7 @@ struct SequenceModelTests {
         let info = MediaInfo.sequence(options)
         #expect(info.pictureCount == 1000 && info.video?.size == PixelSize(4000, 3000) && info.video?.frameRate == 30 && info.fileSize == 5000 && abs(info.duration! - 33.33) < 0.01)
         let fitting = Preset.builtIn.filter { $0.settings.accepts(info) }.map(\.id)
-        #expect(fitting == ["plays-everywhere", "smaller", "smallest", "older-devices", "editing", "transparent", "web", "gif", "animated-webp", "apng"])
+        #expect(fitting == ["plays-everywhere", "smaller", "smallest", "older-devices", "editing", "transparent", "web", "transparent-web", "avi", "ts", "gif", "animated-webp", "apng"])
         options.settings.usesRaw = true
         #expect(MediaInfo.sequence(options).fileSize == 25_000 && MediaInfo.sequence(options).video?.size == PixelSize(6000, 4000))
     }

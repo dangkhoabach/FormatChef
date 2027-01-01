@@ -26,7 +26,8 @@ struct ImageConversionTests {
         return try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
     }
 
-    @Test(arguments: OutputFormat.formats(.image).filter { $0 != .jxl })
+    /// Icons and PDFs have sizes of their own (`NewPictureTests`).
+    @Test(arguments: OutputFormat.formats(.image).filter { $0 != .jxl && $0 != .pdf && !$0.isIcon })
     func everyFormatReadsBack(format: OutputFormat) throws {
         let folder = try Folder()
         let source = folder.file("a.png"), output = folder.file("b")

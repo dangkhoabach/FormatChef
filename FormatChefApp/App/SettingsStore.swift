@@ -15,6 +15,10 @@ struct AppSettings: Codable, Equatable {
     var nameTemplate: String?
     /// Says so when everything asked for is done.
     var notifies = false
+    /// New files get the days of their originals.
+    var keepsDates = false
+    /// Files from Finder's Quick Action and from the menu bar icon: asks what they should become, or takes the preset of their kind.
+    var asksFirst = true
 
     init() {}
 
@@ -25,6 +29,8 @@ struct AppSettings: Codable, Equatable {
         folder = try? values.decode(String.self, forKey: .folder)
         nameTemplate = try? values.decode(String.self, forKey: .nameTemplate)
         notifies = (try? values.decode(Bool.self, forKey: .notifies)) ?? false
+        keepsDates = (try? values.decode(Bool.self, forKey: .keepsDates)) ?? false
+        asksFirst = (try? values.decode(Bool.self, forKey: .asksFirst)) ?? true
     }
 }
 

@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var notificationsAreRefused = false
     @State private var isShowingLicences = false
     private let store = SettingsStore.shared
+    private static let terminalCommand = "sudo mkdir -p /usr/local/bin && sudo ln -sf '\(Bundle.main.resourceURL!.appendingPathComponent("formatchef").path)' /usr/local/bin/formatchef"
 
     var body: some View {
         Form {
@@ -26,6 +27,11 @@ struct SettingsView: View {
                 LabeledContent { FolderMenu() } label: { Text("New files go") }
                 Text("The original is never changed, moved or deleted. When there is a file of the same name, the new one gets a number.").caption()
                 NameRow()
+                Toggle("Keep the dates of the original", isOn: Binding(get: { store.settings.keepsDates }, set: { store.settings.keepsDates = $0 }))
+                Picker("Files from Finder's Quick Action and the menu bar icon", selection: Binding(get: { store.settings.asksFirst }, set: { store.settings.asksFirst = $0 })) {
+                    Text("Ask what to make").tag(true)
+                    Text("Convert at once").tag(false)
+                }
                 Toggle("Tell me when everything is done", isOn: Binding(get: { store.settings.notifies }, set: { setNotifies($0) }))
                 if notificationsAreRefused {
                     HStack(alignment: .firstTextBaseline) {
@@ -56,6 +62,18 @@ struct SettingsView: View {
                 }
                 if let loginItemError { Text(verbatim: loginItemError).font(.caption).foregroundStyle(Theme.danger) }
                 Text("With its window closed FormatChef stays in the menu bar and goes on converting.").caption()
+            }
+
+            Section("Terminal") {
+                Text("FormatChef also converts from Terminal and scripts. Run this once to use it as “formatchef”:").caption()
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: Self.terminalCommand).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(Self.terminalCommand, forType: .string)
+                    }
+                }
             }
 
             Section("Updates") {

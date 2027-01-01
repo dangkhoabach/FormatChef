@@ -50,7 +50,8 @@ struct CutSheet: View {
             CutStrip(cut: $cut, images: strip)
                 .padding(.horizontal, 22)
                 .padding(.top, 16)
-            tools.padding(.horizontal, 22).padding(.top, 12)
+            // One picture that stands still goes with one stretch of sound.
+            if job.options.still == nil { tools.padding(.horizontal, 22).padding(.top, 12) }
             Spacer(minLength: 12)
             Rectangle().fill(Theme.line).frame(height: 1)
             HStack {

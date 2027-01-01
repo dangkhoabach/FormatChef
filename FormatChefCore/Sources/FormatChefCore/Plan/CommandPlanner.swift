@@ -13,9 +13,11 @@ public struct CommandPlan: Hashable, Sendable {
     public var outputSize: PixelSize?
     /// Pictures a second in the new file, when the picture is encoded.
     public var frameRate: Double?
-    /// A subtitle file ffmpeg reads by the name `CommandPlanner.burnedSubtitleName(for:)` in the folder it
-    /// runs in: a path of the user's would have to be escaped three times over inside a filter.
-    public var burnedSubtitles: URL?
+    /// A subtitle file ffmpeg reads by the name `CommandPlanner.subtitleName(for:)` in the folder it runs in: a copy in UTF-8,
+    /// and a path of the user's would have to be escaped three times over inside a filter.
+    public var subtitleFile: URL?
+    /// A picture ffmpeg reads by the name `CommandPlanner.pictureName` in the folder it runs in: any kind may be chosen, and this is one it reads.
+    public var picture: URL?
     /// What ffmpeg waits for on its standard input, when the film is made of pictures.
     public var frames: FrameShape?
     /// How many frames the film has to have then; one more or less where the pictures stand still for a while.
@@ -77,21 +79,29 @@ public enum CommandPlanner {
         return try plan(source: source, info: info, settings: settings, options: options, chip: chip, attempt: attempt)
     }
 
-    public static func burnedSubtitleName(for file: URL) -> String { "subtitles." + file.pathExtension.lowercased() }
+    public static func subtitleName(for file: URL) -> String { "subtitles." + file.pathExtension.lowercased() }
+    /// PNG where it is a film's only picture, and JPEG for covers, which every player shows.
+    static func pictureName(_ format: OutputFormat) -> String { format.family == .video ? "picture.png" : "picture.jpg" }
+
+    /// Of a film that shows one picture: as many as every player and web page expects, and they cost next to nothing.
+    static let stillFrameRate = 25.0
+    /// iPhones take no longer ringtone.
+    static let longestRingtone = 40.0
 
     // MARK: - Speed and sound
 
     /// Times the speed of the original. What is copied as it is, and a picture that doesn't move, keeps its own.
     public static func speed(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Double {
         // A film made of pictures has a speed of its own.
-        guard info.pictureCount == nil, settings.format.family != .image, !keepsVideo(info, settings: settings, options: options) else { return 1 }
+        guard info.pictureCount == nil, [.video, .audio, .animation].contains(settings.format.family), !keepsVideo(info, settings: settings, options: options) else { return 1 }
         return settings.speed ?? 1
     }
 
     /// Seconds the new file will last.
     public static func duration(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Double? {
         if let count = info.pictureCount, let video = info.video { return Double(count) / pictureRate(video.frameRate, settings: settings) }
-        return (options.keptDuration ?? info.duration).map { $0 / speed(info, settings: settings, options: options) }
+        let whole = (options.keptDuration ?? info.duration).map { $0 / speed(info, settings: settings, options: options) }
+        return settings.format == .m4r ? whole.map { min($0, longestRingtone) } : whole
     }
 
     /// Pictures a second in a film made of them. Where that many can't be, the film gets longer: none is ever left out.
@@ -125,7 +135,43 @@ public enum CommandPlanner {
 
     /// MP3 has no more than stereo, and a file under a size has no room for more.
     static func mostChannels(_ settings: ConversionSettings, attempt: Attempt?) -> Int {
-        min(settings.audio.channels ?? .max, settings.format == .mp3 || attempt != nil ? 2 : .max)
+        let most = switch settings.format { case .mp3, .avi, .m4r: 2; case .ac3: 6; default: Int.max }
+        return min(settings.audio.channels ?? .max, attempt != nil ? 2 : most)
+    }
+
+    /// The one track that goes into a file of sound.
+    static func track(_ info: MediaInfo, options: FileOptions) -> AudioStream? {
+        if case .track(let index) = options.audio { return info.audio.first { $0.index == index } }
+        return info.audio.first
+    }
+
+    /// Whether a file of sound gets the track as it is, and nothing is encoded.
+    public static func keepsSound(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Bool {
+        let wanted = settings.audio, format = settings.format
+        guard format.family == .audio, wanted.keepsSound != false, options.joined.isEmpty, options.parts == nil, let track = track(info, options: options),
+              format.holdsAudio(track.codec), settings.speed ?? 1 == 1, wanted.loudness == nil,
+              settings.ffmpegArguments == nil || (try? ExtraArguments(settings.ffmpegArguments))?.needsEncoding != true
+        else { return false }
+        // A part of a FLAC taken as it is would still say that it is as long as the whole. Encoding it loses nothing.
+        if options.cut != nil, format == .flac { return false }
+        if wanted.keepsSound == true { return true }
+        guard options.cut == nil, track.codec == format.audioCodec, track.channels <= mostChannels(settings, attempt: nil), wanted.sampleRate == nil || wanted.sampleRate == track.sampleRate else { return false }
+        if format.isLossless { return true }
+        // The file's own rate says more than the one asked for, which an encoder only comes near.
+        guard let has = track.bitRate, let limit = wanted.bitRate else { return false }
+        return has <= limit * 1150 * max(1, track.channels / 2)
+    }
+
+    /// Whether the sound could go in as it is, if somebody wants that.
+    public static func canKeepSound(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> Bool {
+        var settings = settings
+        settings.audio.keepsSound = true
+        return keepsSound(info, settings: settings, options: options)
+    }
+
+    /// The subtitles that go into a file of their own.
+    public static func subtitles(_ info: MediaInfo, options: FileOptions) -> SubtitleStream? {
+        info.subtitles.first { $0.isText && (options.subtitleTrack == nil || $0.index == options.subtitleTrack) }
     }
 
     static func mixed(to channels: Int) -> String { "aformat=channel_layouts=\(channels == 1 ? "mono" : "stereo")" }
@@ -192,7 +238,7 @@ public enum CommandPlanner {
     }
 
     static func ffmpegName(_ codec: VideoCodec) -> String {
-        switch codec { case .h264: "h264"; case .hevc: "hevc"; case .av1: "av1"; case .vp9: "vp9"; case .proRes: "prores"; case .copy: "" }
+        switch codec { case .h264: "h264"; case .hevc: "hevc"; case .av1: "av1"; case .vp9: "vp9"; case .proRes: "prores"; case .mpeg4: "mpeg4"; case .copy: "" }
     }
 
     /// Frames from one key frame to the next. Set for every encoder: left alone, ffmpeg asks VideoToolbox for one every 12 frames,
@@ -222,7 +268,8 @@ private struct Command {
     private var frameRate: Double?
     private var frames: FrameShape?
     private var frameCount: Int?
-    private var burned: URL?
+    private var subtitleFile: URL?
+    private var picture: URL?
     private var extra = ExtraArguments()
 
     init(source: URL, info: MediaInfo, settings: ConversionSettings, options: FileOptions, chip: EncoderChip, attempt: CommandPlanner.Attempt?, loudness: [SoundSource: Loudness]) {
@@ -240,6 +287,7 @@ private struct Command {
     private var format: OutputFormat { settings.format }
     private var isJoined: Bool { !options.joined.isEmpty }
     private var isSequence: Bool { info.pictureCount != nil }
+    private var keepsTransparency: Bool { settings.video.keepsTransparency == true && [.proRes, .vp9].contains(settings.video.codec) }
 
     mutating func build() throws -> CommandPlan {
         do { extra = try ExtraArguments(settings.ffmpegArguments) } catch { throw ConversionFailure.arguments(error) }
@@ -248,6 +296,8 @@ private struct Command {
             for part in options.joined { addInput(part.source, start: part.cut?.start, duration: part.cut?.duration) }
         } else if isSequence {
             guard settings.accepts(info) else { throw format.family == .audio ? ConversionFailure.noAudio : .noVideo }
+        } else if info.kind == .subtitles {
+            addSubtitleInput(source, cut: options.cut)
         } else {
             addInput(source, start: options.cut?.start, duration: options.cut?.duration)
         }
@@ -257,7 +307,7 @@ private struct Command {
         case .video:
             guard let video = info.video else { throw ConversionFailure.noVideo }
             copies = CommandPlanner.keepsVideo(info, settings: settings, options: options)
-            size = try isSequence ? addPictures(video) : addVideo(video, copies: copies)
+            if let still = options.still { size = addStill(still) } else { size = try isSequence ? addPictures(video) : addVideo(video, copies: copies) }
             try addSound(copiesVideo: copies)
             addSubtitles()
             addDetails()
@@ -266,6 +316,9 @@ private struct Command {
             size = isSequence ? addMovingPictures(video) : addAnimation(video)
         case .audio:
             try addAudioFile()
+        case .subtitles:
+            guard let stream = CommandPlanner.subtitles(info, options: options), !isJoined else { throw ConversionFailure.noSubtitles }
+            output += ["-map", "0:\(stream.index)", "-c:s", format == .srt ? "srt" : format == .vtt ? "webvtt" : "ass"]
         case .image:
             // Pictures go through ImageIO, not ffmpeg.
             throw ConversionFailure.noVideo
@@ -279,7 +332,7 @@ private struct Command {
         arguments += inputs + (graph.isEmpty ? [] : ["-filter_complex", graph.joined(separator: ";")]) + output + extra.options + ["-nostats", "-progress", "pipe:1", "-f", format.muxer]
         return CommandPlan(
             arguments: arguments, encodesVideo: size != nil && !copies, copiesVideo: copies,
-            duration: duration, outputSize: size, frameRate: frameRate, burnedSubtitles: burned, frames: frames, frameCount: frameCount
+            duration: duration, outputSize: size, frameRate: frameRate, subtitleFile: subtitleFile, picture: picture, frames: frames, frameCount: frameCount
         )
     }
 
@@ -329,11 +382,13 @@ private struct Command {
         )
     }
 
-    private mutating func addInput(_ file: URL, start: Double?, duration: Double?) {
+    private mutating func addInput(_ file: URL, named name: String? = nil, start: Double?, duration: Double?) {
         if let start { inputs += ["-ss", CommandPlanner.seconds(start)] }
         if let duration { inputs += ["-t", CommandPlanner.seconds(duration)] }
+        // ffmpeg's own decoders leave out what is see-through.
+        if file == source, let video = info.video, video.hasAlpha, ["vp9", "vp8"].contains(video.codec) { inputs += ["-c:v", video.codec == "vp9" ? "libvpx-vp9" : "libvpx"] }
         // Files only, and time stamps for the containers (AVI) that leave them out.
-        inputs += ["-protocol_whitelist", "file,pipe,fd", "-fflags", "+genpts", "-i", file.path]
+        inputs += ["-protocol_whitelist", "file,pipe,fd", "-fflags", "+genpts", "-i", name ?? file.path]
         inputCount += 1
     }
 
@@ -425,13 +480,14 @@ private struct Command {
             }
         }
         // Where subtitles are drawn on each part, it is turned before that.
-        if burned == nil { filters += turn }
+        if subtitleFile == nil { filters += turn }
         if toSDR, !isJoined { filters += toSDRFilters() }
-        if burned == nil, let subtitles = options.subtitles, case .burned(let style) = subtitles.mode { filters += burn(subtitles.file, style: style, from: options.cut?.start) }
+        if subtitleFile == nil, let subtitles = options.subtitles, case .burned(let style) = subtitles.mode { filters += burn(subtitles.file, style: style, from: options.cut?.start) }
         if speed != 1 { filters += [retimed, "fps=\(Self.rate(frameRate))"] }
         filters += extra.videoFilters
         let pixelFormat = switch wanted.codec {
-        case .proRes where wanted.keepsTransparency == true: "yuva444p10le"
+        case .proRes where keepsTransparency: "yuva444p10le"
+        case .vp9 where keepsTransparency: "yuva420p"
         case .proRes: "p210le"
         case .hevc where deep: "p010le"
         case .av1 where deep: "yuv420p10le"
@@ -471,6 +527,11 @@ private struct Command {
             // One thread for each column of the picture, and row threads within them.
             return ["-c:v", "libvpx-vp9", "-deadline", "good", "-cpu-used", "4", "-row-mt", "1", "-tile-columns", "2"]
                 + (bitRate.map { ["-b:v", String($0)] } ?? ["-crf", String(EncoderTable.vp9(quality)), "-b:v", "0"]) + keyFrames
+                // It has no such frames for what is see-through.
+                + (keepsTransparency ? ["-auto-alt-ref", "0"] : [])
+        case .mpeg4:
+            // Under the name old players look for.
+            return ["-c:v", "mpeg4", "-tag:v", "XVID"] + (bitRate.map { ["-b:v", String($0)] } ?? ["-q:v", String(EncoderTable.mpeg4(quality))]) + keyFrames
         case .proRes where video.keepsTransparency == true:
             // ffmpeg's own: the Mac's encoder gets soft edges wrong.
             return ["-c:v", "prores_ks", "-profile:v", "4", "-vendor", "apl0"]
@@ -504,11 +565,11 @@ private struct Command {
     }
 
     private mutating func burn(_ file: URL, style: SubtitleStyle, from start: Double?) -> [String] {
-        burned = file
+        subtitleFile = file
         // The font's name is the only free text; what would end the value or the filter is left out.
         let font = style.fontName.filter { !"',:;[]\\=%".contains($0) }
         let look = "FontName=\(font),FontSize=\(style.fontSize),Alignment=\(style.position == .bottom ? 2 : 8)"
-        let filter = "subtitles=filename=\(CommandPlanner.burnedSubtitleName(for: file)):force_style='\(look)'"
+        let filter = "subtitles=filename=\(CommandPlanner.subtitleName(for: file)):force_style='\(look)'"
         // The subtitles count from the start of the file, the frames from the start of the cut.
         guard let start, start > 0 else { return [filter] }
         return ["setpts=PTS+\(CommandPlanner.seconds(start))/TB", filter, "setpts=PTS-\(CommandPlanner.seconds(start))/TB"]
@@ -567,15 +628,16 @@ private struct Command {
     private var smoothing: [String] { options.sequence?.settings.smoothsBrightness == true ? ["deflicker=mode=pm:size=10"] : [] }
 
     private mutating func addPictures(_ video: VideoStream) throws -> PixelSize {
-        let wanted = settings.video, isTransparent = wanted.codec == .proRes && wanted.keepsTransparency == true
+        let wanted = settings.video, isTransparent = keepsTransparency
         let upright = CommandPlanner.fitted(CommandPlanner.outputSize(of: video.size, maxShortSide: wanted.maxShortSide), to: wanted.codec)
-        let shape = FrameShape(size: upright, pixels: wanted.codec == .proRes ? .bgra : .nv12, keepsAlpha: isTransparent, fills: options.sequence?.settings.fillsFrame == true)
+        let shape = FrameShape(size: upright, pixels: wanted.codec == .proRes || isTransparent ? .bgra : .nv12, keepsAlpha: isTransparent, fills: options.sequence?.settings.fillsFrame == true)
         let rate = CommandPlanner.pictureRate(video.frameRate, settings: settings)
         addFrames(shape, rate: rate)
 
         let pixelFormat = switch wanted.codec {
         case .proRes: isTransparent ? "yuva444p10le" : "p210le"
         case .h264, .hevc: "nv12"
+        case .vp9 where isTransparent: "yuva420p"
         default: "yuv420p"
         }
         var filters = ColorRules.film(from: shape.pixels, to: pixelFormat) + smoothing
@@ -591,6 +653,33 @@ private struct Command {
         self.frameRate = frameRate
         frameCount = Int((Double(info.pictureCount ?? 0) * frameRate / rate).rounded())
         return size
+    }
+
+    // MARK: One picture as a film
+
+    /// The picture is read and made ready once, and the same frame goes to the encoder for as long as the sound lasts.
+    private mutating func addStill(_ still: StillPicture) -> PixelSize {
+        let wanted = settings.video, rate = min(CommandPlanner.stillFrameRate, wanted.maxFrameRate ?? .infinity)
+        let upright = CommandPlanner.filmSize(of: still.size, maxShortSide: wanted.maxShortSide, codec: wanted.codec)
+        let size = CommandPlanner.outputSize(of: upright, maxShortSide: nil, rotation: wanted.rotation)
+        picture = still.file
+        if still.file == nil { addInput(source, start: nil, duration: nil) } else { addPictureInput() }
+        let pixelFormat = switch wanted.codec { case .proRes: "p210le"; case .h264, .hevc: "nv12"; default: "yuv420p" }
+        var filters = ["scale=\(upright.width):\(upright.height):flags=lanczos", "setsar=1", "format=rgb24"] + ColorRules.film(from: .bgra, to: pixelFormat) + turn
+        filters += ["loop=loop=-1:size=1:start=0", "setpts=N/(\(Self.rate(rate))*TB)", "fps=\(Self.rate(rate))"]
+        if let subtitles = options.subtitles, case .burned(let style) = subtitles.mode { filters += burn(subtitles.file, style: style, from: options.cut?.start) }
+        filters += extra.videoFilters + ["format=\(pixelFormat)"]
+        output += ["-map", still.file == nil ? "1:\(info.coverIndex ?? 0)" : "1:0", "-vf", filters.joined(separator: ",")]
+        // A song's own cover would stay a cover.
+        output += encoder(size: size, frameRate: rate, deep: false) + ["-disposition:v:0", "default", "-shortest"]
+        if let duration { output += ["-t", CommandPlanner.seconds(duration)] }
+        frameRate = rate
+        return size
+    }
+
+    private mutating func addPictureInput() {
+        inputs += ["-protocol_whitelist", "file,pipe,fd", "-i", CommandPlanner.pictureName(format)]
+        inputCount += 1
     }
 
     private mutating func addMovingPictures(_ video: VideoStream) -> PixelSize {
@@ -673,7 +762,7 @@ private struct Command {
         if settings.video.codec == .copy { return true }
         guard !extra.needsEncoding, track.channels <= wanted.channels ?? .max, wanted.sampleRate == nil || wanted.sampleRate == track.sampleRate else { return false }
         if settings.video.codec == .proRes { return track.codec.hasPrefix("pcm_") }
-        guard track.codec == (format == .webm ? "opus" : "aac") else { return false }
+        guard track.codec == format.audioCodec, track.channels <= CommandPlanner.mostChannels(settings, attempt: nil) else { return false }
         // Encoding a small track again only makes it worse.
         guard let has = track.bitRate, let limit = wanted.bitRate else { return copiesVideo }
         return copiesVideo || has <= limit * 1150 * max(1, track.channels / 2)
@@ -683,19 +772,20 @@ private struct Command {
     private func encodeSound(_ track: AudioStream?, position: Int) -> [String] {
         let codec = ":a:\(position)"
         if settings.video.codec == .proRes { return ["-c\(codec)", (track?.bitDepth ?? 16) > 16 ? "pcm_s24le" : "pcm_s16le"] + mixing(track, codec) }
-        let encoder = format == .webm ? "libopus" : "aac_at"
+        let encoder = switch format { case .webm: "libopus"; case .avi: "libmp3lame"; default: "aac_at" }
         return ["-c\(codec)", encoder, "-b\(codec)", bitRate(track)] + mixing(track, codec, limit: 48_000)
     }
 
     private func bitRate(_ track: AudioStream?) -> String {
         let stereo = attempt?.audioKilobits ?? settings.audio.bitRate ?? 192
-        let channels = min(track?.channels ?? 2, settings.audio.channels ?? .max, format == .mp3 ? 2 : .max, attempt == nil ? .max : 2)
+        let channels = min(track?.channels ?? 2, CommandPlanner.mostChannels(settings, attempt: attempt))
         return "\(channels == 1 ? max(32, stereo / 2) : channels > 2 ? stereo * 2 : stereo)k"
     }
 
     private func mixing(_ track: AudioStream?, _ codec: String, limit: Int = .max) -> [String] {
         var arguments: [String] = [], filters: [String] = []
-        let isOpus = format == .webm || format == .opus
+        // Dolby Digital has three rates, and Opus one.
+        let isOpus = format == .webm || format == .opus, isAC3 = format == .ac3
         let most = CommandPlanner.mostChannels(settings, attempt: attempt), mixesDown = track.map { $0.channels > most } ?? false
         var isLevelled = false
         if !isJoined || track == nil {
@@ -714,30 +804,31 @@ private struct Command {
         else if isOpus, (track?.channels ?? 2) > 2, !isJoined { filters.append("aformat=channel_layouts=5.1|7.1|stereo") }
         if !filters.isEmpty { arguments += ["-filter\(codec)", filters.joined(separator: ",")] }
         // The only rate of a CD's or a film's that Opus takes.
-        let rate = isOpus ? 48_000 : settings.audio.sampleRate ?? track.map { min($0.sampleRate, limit) }
+        let rate = isOpus || isAC3 && ![48_000, 44_100, 32_000].contains(settings.audio.sampleRate ?? track?.sampleRate ?? 0) ? 48_000 : settings.audio.sampleRate ?? track.map { min($0.sampleRate, limit) }
         // `loudnorm` may hand on 192 kHz.
         if let rate = rate ?? (isLevelled ? 48_000 : nil), rate != track?.sampleRate || isLevelled { arguments += ["-ar\(codec)", String(min(rate, limit))] }
         return arguments
     }
 
     private mutating func addAudioFile() throws {
-        let track: AudioStream?
-        switch options.audio {
-        case .track(let index): track = info.audio.first { $0.index == index }
-        default: track = info.audio.first
-        }
-        guard let track else { throw ConversionFailure.noAudio }
+        guard let track = CommandPlanner.track(info, options: options) else { throw ConversionFailure.noAudio }
         if isJoined {
             join(size: nil, frameRate: 0, toSDR: false, withSound: true)
             output += ["-map", mapJoinedSound()]
         } else {
             output += ["-map", "0:\(track.index)"]
         }
-        if let cover = info.coverIndex, [.mp3, .m4a, .alac, .flac].contains(format), options.cut == nil {
-            output += ["-map", "0:\(cover)", "-c:v", "copy", "-disposition:v:0", "attached_pic"]
-        }
+        addCover()
+        // Left to itself, ffmpeg writes no names into one.
+        if format == .aiff { output += ["-write_id3v2", "1"] }
+        if format == .m4r, let duration { output += ["-t", CommandPlanner.seconds(duration)] }
+        if CommandPlanner.keepsSound(info, settings: settings, options: options) { output += ["-c:a", "copy"]; return }
         let isDeep = track.bitDepth > 16
         switch format {
+        case .m4r: output += ["-c:a", "aac_at", "-b:a", bitRate(track)] + mixing(track, ":a", limit: 48_000)
+        case .ogg: output += ["-c:a", "libvorbis", "-q:a", EncoderTable.vorbis(settings.audio.bitRate ?? 192)] + mixing(track, ":a", limit: 48_000)
+        case .ac3: output += ["-c:a", "ac3", "-b:a", bitRate(track)] + mixing(track, ":a")
+        case .wavpack: output += ["-c:a", "wavpack"] + (isDeep ? [] : ["-sample_fmt", "s16p"]) + mixing(track, ":a")
         case .mp3: output += ["-c:a", "libmp3lame", "-b:a", bitRate(track)] + mixing(track, ":a", limit: 48_000)
         case .m4a: output += ["-c:a", "aac_at", "-b:a", bitRate(track)] + mixing(track, ":a", limit: 48_000)
         case .opus: output += ["-c:a", "libopus", "-b:a", bitRate(track)] + mixing(track, ":a")
@@ -749,11 +840,29 @@ private struct Command {
         }
     }
 
+    /// The song's own cover, or the one chosen for it.
+    private mutating func addCover() {
+        guard format.holdsCover else { return }
+        switch options.cover {
+        case .none?: return
+        case .replace(let file)?:
+            picture = file
+            addPictureInput()
+            output += ["-map", "\(inputCount - 1):0", "-metadata:s:v:0", "comment=Cover (front)"]
+        case nil:
+            guard let cover = info.coverIndex else { return }
+            // A jump to the start of the cut would pass over it.
+            if options.cut != nil { addInput(source, start: nil, duration: nil) }
+            output += ["-map", "\(options.cut == nil ? 0 : inputCount - 1):\(cover)"]
+        }
+        output += ["-c:v", "copy", "-disposition:v:0", "attached_pic"]
+    }
+
     // MARK: Details
 
     /// When, where and with what it was recorded. Left to itself, ffmpeg drops the day.
     private mutating func addDetails() {
-        guard !isSequence else { return }
+        guard !isSequence, options.still == nil else { return }
         guard settings.video.keepsDetails != false else { output += ["-map_metadata", "-1"]; return }
         output += ["-map_metadata", "0"]
         guard let recording = info.recording else { return }
@@ -781,11 +890,16 @@ private struct Command {
         // The fonts they are written in.
         if format == .mkv, position > 0, attempt == nil { output += ["-map", "0:t?", "-c:t", "copy"] }
         guard let added = options.subtitles, case .track = added.mode else { return }
-        addInput(added.file, start: options.cut?.start, duration: options.cut?.duration)
+        addSubtitleInput(added.file, cut: options.cut)
         let source = ["ass", "ssa"].contains(added.file.pathExtension.lowercased()) ? "ass" : added.file.pathExtension.lowercased() == "vtt" ? "webvtt" : "subrip"
         output += ["-map", "\(inputCount - 1):0", "-c:s:\(position)", subtitleCodec(from: source, isText: true) ?? "copy"] + retimedSubtitle(position)
         if let language = added.language { output += ["-metadata:s:s:\(position)", "language=\(language)"] }
         output += ["-disposition:s:\(position)", "default"]
+    }
+
+    private mutating func addSubtitleInput(_ file: URL, cut: TimeRangeCut?) {
+        subtitleFile = file
+        addInput(URL(fileURLWithPath: file.path), named: CommandPlanner.subtitleName(for: file), start: cut?.start, duration: cut?.duration)
     }
 
     /// No filter reaches a subtitle track: its times are changed on the way into the file.

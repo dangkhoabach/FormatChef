@@ -9,15 +9,23 @@ public enum ProbeParser {
         let isCover = { (stream: Stream) in stream.disposition?["attached_pic"] == 1 }
         let video = streams.first { $0.codec_type == "video" && !isCover($0) }.flatMap(videoStream)
         let audio = streams.filter { $0.codec_type == "audio" && $0.codec_name != nil }.map(audioStream)
-        guard video != nil || !audio.isEmpty else { throw ConversionFailure.unreadable }
+        let subtitles = streams.filter { $0.codec_type == "subtitle" }.map {
+            SubtitleStream(index: $0.index ?? 0, codec: $0.codec_name ?? "", language: language($0), title: $0.tags?["title"])
+        }
+        guard video != nil || !audio.isEmpty || subtitles.contains(where: \.isText) else { throw ConversionFailure.unreadable }
 
         let format = output.format
-        // A still picture that ImageIO could not read: ffmpeg would make a film of one frame out of what is left of it.
-        if format?.format_name == "image2" || format?.format_name?.hasSuffix("_pipe") == true && (number(format?.duration) ?? 0) == 0 { throw ConversionFailure.unreadable }
+        if format?.format_name == "image2" || format?.format_name?.hasSuffix("_pipe") == true && (number(format?.duration) ?? 0) == 0 {
+            // A still picture that ImageIO could not read. Either macOS doesn't know its kind, or it is damaged: ffmpeg would make something out of what is left of it.
+            guard let video, stillCodecs.contains(video.codec) else { throw ConversionFailure.unreadable }
+            var picture = MediaInfo(kind: .image, formatName: fileExtension.uppercased(), fileSize: format?.size.flatMap(Int64.init) ?? 0, imageSize: video.size)
+            picture.needsDecoding = true
+            return picture
+        }
         let longest = streams.compactMap { number($0.duration) }.max()
         let duration = number(format?.duration) ?? longest
         var info = MediaInfo(
-            kind: video != nil ? .video : .audio,
+            kind: video != nil ? .video : audio.isEmpty ? .subtitles : .audio,
             formatName: formatName(format?.format_name ?? "", fileExtension: fileExtension),
             fileSize: format?.size.flatMap(Int64.init) ?? 0,
             duration: duration.flatMap { $0 > 0 ? $0 : nil },
@@ -25,13 +33,15 @@ public enum ProbeParser {
             video: video,
             coverIndex: streams.first { $0.codec_type == "video" && isCover($0) }?.index,
             audio: audio,
-            subtitles: streams.filter { $0.codec_type == "subtitle" }.map {
-                SubtitleStream(index: $0.index ?? 0, codec: $0.codec_name ?? "", language: language($0))
-            }
+            subtitles: subtitles
         )
+        info.coverSize = streams.first { $0.codec_type == "video" && isCover($0) }.flatMap(videoStream)?.size
         if video != nil { info.recording = recording(format?.tags ?? [:]) }
         return info
     }
+
+    /// Kinds of pictures that ffmpeg reads and macOS doesn't.
+    private static let stillCodecs: Set<String> = ["qoi", "pcx", "dpx", "sunrast", "xbm", "xpm", "xwd", "jpegls", "dds", "fits", "pictor"]
 
     /// iPhones, Android phones and cameras each have their own names for it, and an MKV has them in capitals.
     private static func recording(_ tags: [String: String]) -> Recording? {
@@ -54,7 +64,9 @@ public enum ProbeParser {
         let rotation = ((Int((-turn / 90).rounded()) * 90) % 360 + 360) % 360
         if rotation % 180 == 90 { size = PixelSize(size.height, size.width) }
 
-        let pixelFormat = stream.pix_fmt ?? "yuv420p"
+        // VP9 and VP8 keep what is see-through beside the picture, and only a label tells of it.
+        let hasAlpha = stream.tags?.contains { $0.key.lowercased() == "alpha_mode" && $0.value == "1" } == true
+        let pixelFormat = hasAlpha ? "yuva420p" : stream.pix_fmt ?? "yuv420p"
         let average = ratio(stream.avg_frame_rate) ?? 0, nominal = ratio(stream.r_frame_rate) ?? 0
         let frameRate = average > 0 ? average : nominal
         return VideoStream(

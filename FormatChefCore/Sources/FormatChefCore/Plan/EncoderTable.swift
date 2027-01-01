@@ -31,6 +31,21 @@ enum EncoderTable {
         switch quality { case .low: 40; case .standard: 33; case .high: 28; case .best: 22 }
     }
 
+    /// ffmpeg's `-q:v` for MPEG-4, 2 to 31: lower is better.
+    static func mpeg4(_ quality: VideoQuality) -> Int {
+        switch quality { case .low: 8; case .standard: 4; case .high: 3; case .best: 2 }
+    }
+
+    /// Vorbis takes a quality, which fits any number of channels and any sample rate; a bit rate it refuses where it doesn't fit.
+    /// Kilobits a second of stereo at 44.1 kHz, and the step that comes to them.
+    static func vorbis(_ kilobits: Int) -> String {
+        let steps: [(Double, Double)] = [(64, 0), (80, 1), (96, 2), (112, 3), (128, 4), (160, 5), (192, 6), (224, 7), (256, 8), (320, 9), (500, 10)]
+        let wanted = min(500, max(64, Double(kilobits)))
+        guard let above = steps.firstIndex(where: { $0.0 >= wanted }), above > 0 else { return "0" }
+        let (low, high) = (steps[above - 1], steps[above])
+        return String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), low.1 + (wanted - low.0) / (high.0 - low.0))
+    }
+
     /// ProRes profiles: Proxy, LT, 422 and 422 HQ.
     static func proRes(_ quality: VideoQuality) -> Int {
         switch quality { case .low: 0; case .standard: 2; case .high: 2; case .best: 3 }

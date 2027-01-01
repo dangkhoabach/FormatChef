@@ -3,6 +3,8 @@ import Foundation
 /// What a file is, for deciding which presets fit it.
 public enum MediaKind: String, Codable, Sendable, CaseIterable {
     case video, audio, image
+    /// A file with nothing but subtitles in it.
+    case subtitles
 }
 
 /// A width and height in pixels.
@@ -103,11 +105,13 @@ public struct SubtitleStream: Hashable, Codable, Sendable {
     public var index: Int
     public var codec: String
     public var language: String?
+    public var title: String?
 
-    public init(index: Int = 2, codec: String, language: String? = nil) {
+    public init(index: Int = 2, codec: String, language: String? = nil, title: String? = nil) {
         self.index = index
         self.codec = codec
         self.language = language
+        self.title = title
     }
 
     /// Text can be written in another container's own form; pictures of text can't.
@@ -144,12 +148,17 @@ public struct MediaInfo: Hashable, Codable, Sendable {
     public var video: VideoStream?
     /// The stream that holds a song's cover.
     public var coverIndex: Int?
+    public var coverSize: PixelSize?
     public var audio: [AudioStream]
     public var subtitles: [SubtitleStream]
     /// Of a picture.
     public var imageSize: PixelSize?
     /// A JPEG XL that a JPEG was packed into: that very file can be had back.
     public var holdsJPEG: Bool?
+    /// A picture of lines and areas (SVG), which can be drawn at any size; `imageSize` is the one it is drawn at when none is asked for.
+    public var isDrawing: Bool?
+    /// A picture macOS can't read and ffmpeg can.
+    public var needsDecoding: Bool?
     /// Of a film that is still to be made from pictures.
     public var pictureCount: Int?
     /// Of a TIFF with more than one.
@@ -200,6 +209,14 @@ extension MediaInfo {
             video: VideoStream(codec: "rawvideo", size: options.frameSize, frameRate: settings.picturesPerSecond(pictures.count), pixelFormat: "bgra")
         )
         info.pictureCount = pictures.count
+        return info
+    }
+
+    /// What sound is together with the one picture shown while it plays.
+    static func still(_ picture: StillPicture, _ sound: MediaInfo) -> MediaInfo {
+        var info = sound
+        info.kind = .video
+        info.video = VideoStream(index: -1, codec: "still", size: picture.size, frameRate: CommandPlanner.stillFrameRate)
         return info
     }
 

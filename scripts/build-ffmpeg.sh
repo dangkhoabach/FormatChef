@@ -72,6 +72,8 @@ unpack dav1d "$DAV1D_URL" "$DAV1D_SHA256"
 unpack svtav1 "$SVTAV1_URL" "$SVTAV1_SHA256"
 unpack vpx "$VPX_URL" "$VPX_SHA256"
 unpack opus "$OPUS_URL" "$OPUS_SHA256"
+unpack ogg "$OGG_URL" "$OGG_SHA256"
+unpack vorbis "$VORBIS_URL" "$VORBIS_SHA256"
 unpack webp "$WEBP_URL" "$WEBP_SHA256"
 unpack ass "$ASS_URL" "$ASS_SHA256"
 unpack freetype "$FREETYPE_URL" "$FREETYPE_SHA256"
@@ -198,6 +200,13 @@ CROSS
   echo "==> Opus $OPUS_VERSION for $arch"
   configure_library opus --disable-doc --disable-extra-programs
 
+  # Its CMake files are older than what CMake 4 still takes by itself.
+  echo "==> libvorbis $VORBIS_VERSION with libogg for $arch"
+  cmake_library ogg -DINSTALL_DOCS=OFF
+  quiet ninja -C "$build/ogg" install
+  cmake_library vorbis -DCMAKE_POLICY_VERSION_MINIMUM=3.10
+  quiet ninja -C "$build/vorbis" install
+
   echo "==> libwebp $WEBP_VERSION for $arch"
   configure_library webp --disable-png --disable-jpeg --disable-tiff --disable-gif \
     --disable-gl --disable-sdl --disable-wic --enable-libwebpmux --disable-libwebpextras
@@ -260,7 +269,7 @@ CROSS
       --enable-pthreads --enable-zlib --enable-bzlib --enable-iconv \
       --enable-videotoolbox --enable-audiotoolbox \
       --enable-libmp3lame --enable-libdav1d --enable-libsvtav1 --enable-libvpx \
-      --enable-libopus --enable-libwebp --enable-libass
+      --enable-libopus --enable-libvorbis --enable-libwebp --enable-libass
     quiet make -j"$JOBS" "${PROGRAMS[@]}"
   )
   mkdir "$build/bin"

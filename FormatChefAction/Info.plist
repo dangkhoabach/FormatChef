@@ -25,7 +25,7 @@
 		<key>NSExtensionAttributes</key>
 		<dict>
 			<key>NSExtensionActivationRule</key>
-			<string>SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $file, ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audiovisual-content" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image").@count == $item.attachments.@count).@count == extensionItems.@count</string>
+			<string>SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $file, ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audiovisual-content" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "org.subrip.srt" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "org.w3.webvtt" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "org.aegisub.ass").@count == $item.attachments.@count).@count == extensionItems.@count</string>
 			<key>NSExtensionServiceAllowsFinderPreviewItem</key>
 			<true/>
 			<key>NSExtensionServiceFinderPreviewIconName</key>

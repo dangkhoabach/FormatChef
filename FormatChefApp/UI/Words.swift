@@ -7,8 +7,9 @@ import SwiftUI
 enum Words {
     private static var locale: Locale { AppLocale.selected.locale }
 
+    /// "1.2 MB", and "205 KB" as Finder writes it.
     static func size(_ bytes: Int64) -> String {
-        bytes.formatted(.byteCount(style: .file, spellsOutZero: false).locale(locale))
+        bytes.formatted(.byteCount(style: .file, spellsOutZero: false).locale(locale)).replacingOccurrences(of: "kB", with: "KB")
     }
 
     /// "2 min 10 s": how long something still takes, not to the second when it takes hours.
@@ -82,6 +83,8 @@ enum Words {
         var parts = [file.pathExtension.uppercased()]
         if info.kind == .image {
             if let size = info.imageSize { parts.append(Self.size(size)) }
+        } else if info.kind == .subtitles {
+            if info.subtitles.count > 1 { parts.append(String(localized: "\(info.subtitles.count) subtitle tracks", bundle: AppLocale.bundle, locale: locale)) }
         } else {
             if let video = info.video {
                 parts.append(codec(video.codec) + (video.bitDepth > 8 ? " \(video.bitDepth)-bit" : "") + (video.isHDR ? " HDR" : ""))
@@ -111,6 +114,10 @@ enum Words {
         }
         if let sequence = job.options.sequence {
             return [pictures(sequence.pictures.count), size(sequence.pictures.span(sequence.settings.order).size), info.duration.map { length($0) }].compactMap { $0 }.joined(separator: " · ")
+        }
+        if let still = job.options.still {
+            return [job.source.pathExtension.uppercased(), still.file?.lastPathComponent ?? String(localized: "its own cover", bundle: AppLocale.bundle, locale: locale), size(still.size), info.duration.map { Timecode.text($0, isRough: true) }]
+                .compactMap { $0 }.joined(separator: " · ")
         }
         guard job.isJoined else { return summary(info, of: job.source) }
         let together = info.duration.map { Timecode.text($0, isRough: true) }
@@ -159,6 +166,11 @@ enum Words {
         return (["\(number)", track.title, language, codec(track.codec), channels(track.channels)] as [String?]).compactMap { $0 }.joined(separator: " · ")
     }
 
+    static func track(_ track: SubtitleStream, number: Int) -> String {
+        let language = track.language.flatMap { $0 == "und" ? nil : locale.localizedString(forLanguageCode: $0) }
+        return (["\(number)", track.title, language] as [String?]).compactMap { $0 }.joined(separator: " · ")
+    }
+
     // MARK: - What there is to say about many pictures
 
     static func missing(_ names: PictureSequence.Names) -> String {
@@ -205,6 +217,7 @@ enum Words {
         case .hevc: "HEVC"
         case .av1: "AV1"
         case .vp9: "VP9"
+        case .mpeg4: "MPEG-4"
         case .proRes: keepsTransparency ? "ProRes 4444" : "ProRes 422"
         case .copy: String(localized: "As it is", bundle: AppLocale.bundle, locale: locale)
         }
@@ -217,13 +230,16 @@ enum Words {
             if settings.video.codec == .copy { return settings.format.name + " · " + String(localized: "nothing encoded", bundle: AppLocale.bundle, locale: locale) }
             var parts = [settings.format.name, codec(settings.video.codec, keepsTransparency: settings.video.keepsTransparency == true)]
             if let side = settings.video.maxShortSide { parts.append("\(side)p") }
-            parts.append(settings.format == .webm ? "Opus" : settings.video.codec == .proRes ? "PCM" : "AAC")
+            parts.append(settings.format == .webm ? "Opus" : settings.format == .avi ? "MP3" : settings.video.codec == .proRes ? "PCM" : "AAC")
             return (parts + [loudness(settings), speed(settings), own(settings)].compactMap { $0 }).joined(separator: " · ")
         case .audio:
+            if settings.audio.keepsSound == true { return settings.format.name + " · " + String(localized: "nothing encoded", bundle: AppLocale.bundle, locale: locale) }
             return [settings.format.name, settings.audio.bitRate.flatMap { settings.format.isLossless ? nil : "\($0) kbps" }, loudness(settings), speed(settings), own(settings)]
                 .compactMap { $0 }.joined(separator: " · ")
         case .animation:
             return (["\(settings.format.name)", "\(settings.animation.maxLongSide) px"] + (isSequence ? [] : ["\(number(settings.animation.frameRate)) fps"]) + [speed(settings), own(settings)].compactMap { $0 }).joined(separator: " · ")
+        case .subtitles:
+            return settings.format.name
         case .image:
             var parts = [settings.format.name]
             if let mode = settings.frames?.mode { parts.append(taking(mode)) }
@@ -234,6 +250,8 @@ enum Words {
             }
             if settings.format == .jxl, settings.image.lossless == true {
                 parts.append(String(localized: "nothing lost", bundle: AppLocale.bundle, locale: locale))
+            } else if let bytes = settings.image.maxBytes, !settings.takesFrames {
+                parts.append(String(localized: "under \(bytes % 1_000_000 == 0 ? "\(bytes / 1_000_000) MB" : "\(bytes / 1000) KB")", bundle: AppLocale.bundle, locale: locale))
             } else if !settings.format.isLossless, !settings.takesFrames { parts.append(String(localized: "quality \(settings.image.quality)", bundle: AppLocale.bundle, locale: locale)) }
             return parts.joined(separator: " · ")
         }
@@ -303,6 +321,7 @@ enum Words {
         case .sourceMissing: String(localized: "The original is no longer where it was.", bundle: bundle, locale: locale)
         case .noVideo: String(localized: "There is no picture in this file.", bundle: bundle, locale: locale)
         case .noAudio: String(localized: "There is no sound in this file.", bundle: bundle, locale: locale)
+        case .noSubtitles: String(localized: "There are no subtitles in this file that are text.", bundle: bundle, locale: locale)
         case .containerCannotHold(let codec, let format): String(localized: "\(format.name) can't hold \(Self.codec(codec)) as it is. Choose another format or codec.", bundle: bundle, locale: locale)
         case .cannotReachSize(let bytes): String(localized: "It doesn't get under \(size(bytes)). Cut it shorter, or leave out the sound.", bundle: bundle, locale: locale)
         case .diskFull: String(localized: "The disk filled up before it was finished. Make some room, then try again.", bundle: bundle, locale: locale)
@@ -345,6 +364,8 @@ enum Words {
         case .pages(let count): String(localized: "Only the first of \(count) pages goes in. A TIFF can hold all of them.", bundle: bundle, locale: locale)
         case .gainMap(true): String(localized: "The HDR part of this photo doesn't go in. JPEG, HEIC and AVIF can hold it.", bundle: bundle, locale: locale)
         case .gainMap(false): String(localized: "The HDR part of this photo doesn't go in.", bundle: bundle, locale: locale)
+        case .cover: String(localized: "The cover doesn't go in. MP3, M4A, FLAC and AIFF can hold it.", bundle: bundle, locale: locale)
+        case .ringtone(let seconds): String(localized: "iPhone takes ringtones of up to \(Int(seconds)) seconds, so it ends there. Cut out the part you want.", bundle: bundle, locale: locale)
         case .size(let size): String(localized: "The picture gets smaller, \(Self.size(size)): the Mac makes no larger one in H.264. HEVC keeps the size.", bundle: bundle, locale: locale)
         }
     }
@@ -352,6 +373,12 @@ enum Words {
     /// Why a file can't become what is chosen for it.
     static func misfit(_ job: ConversionJob) -> String {
         let bundle = AppLocale.bundle, name = job.settings.format.name
+        if job.options.still != nil {
+            return String(localized: "A picture and its sound can't become \(name) this way. Choose another preset.", bundle: bundle, locale: locale)
+        }
+        if job.isJoined || job.options.parts != nil, job.settings.format.family == .subtitles {
+            return String(localized: "Subtitles can't be put together from several parts or files. Choose another preset.", bundle: bundle, locale: locale)
+        }
         if job.isJoined, job.settings.takesFrames {
             return String(localized: "Pictures can't be taken out of joined files. Take them apart, or choose another preset.", bundle: bundle, locale: locale)
         }
@@ -363,6 +390,9 @@ enum Words {
         }
         return switch job.settings.format.family {
         case .audio: String(localized: "There is no sound in this file to make \(name) from.", bundle: bundle, locale: locale)
+        case .subtitles: job.info?.subtitles.isEmpty == false
+            ? String(localized: "The subtitles in this file are pictures of text, which can't become \(name).", bundle: bundle, locale: locale)
+            : String(localized: "There are no subtitles in this file to make \(name) from.", bundle: bundle, locale: locale)
         case .image: String(localized: "Only pictures can become \(name). Choose another preset.", bundle: bundle, locale: locale)
         default: String(localized: "There is no moving picture in this file to make \(name) from.", bundle: bundle, locale: locale)
         }
@@ -372,10 +402,6 @@ enum Words {
 private extension MediaInfo {
     /// "MP3 · MP3" says it twice.
     func formatIs(_ codec: String, _ file: URL) -> Bool { file.pathExtension.lowercased() == codec }
-}
-
-extension OutputFormat {
-    var isLossless: Bool { [.alac, .flac, .wav, .aiff, .png, .tiff].contains(self) }
 }
 
 extension Preset {
@@ -394,16 +420,21 @@ extension Preset {
         case "smallest": "arrow.down.to.line"
         case "older-devices": "tv"
         case "editing": "film"
-        case "transparent": "checkerboard.rectangle"
+        case "transparent", "transparent-web": "checkerboard.rectangle"
+        case "avi": "opticaldisc"
+        case "ts": "antenna.radiowaves.left.and.right"
+        case "ringtone": "bell"
+        case "ico", "icns": "app"
+        case "pdf": "doc"
         case "jpeg-xl-lossless": "archivebox"
         case "web", "web-image": "globe"
         case "container-only": "shippingbox"
         case "every-frame": "film"
         case "picture-every-second": "clock"
         case "picture-of-each-scene": "rectangle.split.2x1"
-        case _ where id.hasPrefix("under-"): "scalemass"
+        case _ where isUnderASize: "scalemass"
         default:
-            switch settings.format.family { case .video: "film"; case .audio: "music.note"; case .animation: "square.stack.3d.down.right"; case .image: "photo" }
+            switch settings.format.family { case .video: "film"; case .audio: "music.note"; case .animation: "square.stack.3d.down.right"; case .image: "photo"; case .subtitles: "captions.bubble" }
         }
     }
 }

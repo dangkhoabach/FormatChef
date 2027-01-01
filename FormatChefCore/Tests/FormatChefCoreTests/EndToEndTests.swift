@@ -19,6 +19,8 @@ struct EndToEndTests {
         ("older-devices", "h264", "aac", 360), ("editing", "prores", "pcm_s16le", 360), ("web", "vp9", "opus", 360), ("container-only", "h264", "aac", 360),
         ("gif", "gif", nil, 270),
         ("mp3", nil, "mp3", nil), ("m4a", nil, "aac", nil), ("opus", nil, "opus", nil), ("flac", nil, "flac", nil), ("alac", nil, "alac", nil), ("wav", nil, "pcm_s16le", nil), ("aiff", nil, "pcm_s16be", nil),
+        ("avi", "mpeg4", "mp3", 360), ("ts", "h264", "aac", 360), ("transparent-web", "vp9", "opus", 360),
+        ("ogg", nil, "vorbis", nil), ("wavpack", nil, "wavpack", nil), ("ac3", nil, "ac3", nil), ("ringtone", nil, "aac", nil),
     ]
 
     @Test(arguments: expected)

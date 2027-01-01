@@ -35,7 +35,7 @@ struct ProbeTests {
         #expect(info.duration == nil)
     }
 
-    @Test(arguments: ["", "not json", "{}", #"{"streams":[]}"#, #"{"streams":[{"codec_type":"video"}],"format":{}}"#, #"{"streams":[{"codec_type":"subtitle","codec_name":"subrip"}]}"#])
+    @Test(arguments: ["", "not json", "{}", #"{"streams":[]}"#, #"{"streams":[{"codec_type":"video"}],"format":{}}"#, #"{"streams":[{"codec_type":"data","codec_name":"bin_data"}]}"#])
     func whatHasNoPictureOrSoundIsUnreadable(json: String) {
         #expect(throws: ConversionFailure.unreadable) { try self.parse(json) }
     }

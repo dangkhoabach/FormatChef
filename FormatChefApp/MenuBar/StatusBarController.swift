@@ -12,6 +12,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
 
     private var statusItem: NSStatusItem?
     private var panel: MenuBarPanel?
+    private var drop: StatusDrop?
     /// When the panel last closed because it lost focus. A click on the icon
     /// while the panel is open takes the focus first and only then reaches
     /// `statusItemClicked`, which would open the panel again at once.
@@ -30,6 +31,10 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         item.button?.setAccessibilityTitle("FormatChef")
         item.button?.addSubview(NSHostingView(rootView: OpenWindowKeeper()))
         statusItem = item
+        drop = StatusDrop(button: item.button) { [weak self] files in
+            self?.closePanel()
+            QueueController.shared.takeFromFinder(files, under: item.button.flatMap { button in button.window?.convertToScreen(button.convert(button.bounds, to: nil)) })
+        }
     }
 
     // MARK: - Panel

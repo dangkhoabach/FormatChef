@@ -34,6 +34,7 @@ struct QueuePage: View {
             return true
         } isTargeted: { isTargeted = $0 && controller.dragged == nil }
         .sheet(item: $controller.confirming, onDismiss: controller.askNext) { LargeOutputConfirm(job: $0).inAppLanguage() }
+        .alert("This picture can't be read", isPresented: Binding(get: { controller.cannotRead != nil }, set: { if !$0 { controller.cannotRead = nil } }), presenting: controller.cannotRead) { _ in Button("OK") {} } message: { Text(verbatim: $0) }
         .alert("A video needs at least two pictures", isPresented: $controller.lacksPictures) { Button("OK") {} } message: {
             Text("There is only one in what you chose. A RAW file beside a picture of the same name counts as one with it.")
         }
@@ -182,6 +183,9 @@ private struct JobMenu: View {
         } else if queue.canMakeFilm(of: ids) {
             Divider()
             Button("Make One Video") { controller.makeFilm(of: ids) }
+        } else if queue.canMakeStillFilm(of: ids) {
+            Divider()
+            Button("Make a Video with the Picture") { controller.makeStillFilms(of: ids) }
         } else if job.isSequence, job.isEditable {
             Divider()
             Button("Take Apart") { controller.separatePictures(job.id) }
@@ -247,6 +251,7 @@ enum PresetGroup: CaseIterable {
     case video, audio, animation, image
     /// Pictures out of a film.
     case frames
+    case subtitles
 
     init(_ preset: Preset) {
         self = switch preset.settings.format.family {
@@ -254,6 +259,7 @@ enum PresetGroup: CaseIterable {
         case .audio: .audio
         case .animation: .animation
         case .image: preset.settings.takesFrames ? .frames : .image
+        case .subtitles: .subtitles
         }
     }
 
@@ -264,12 +270,13 @@ enum PresetGroup: CaseIterable {
         case .animation: "Moving pictures"
         case .image: "Pictures"
         case .frames: "Frames"
+        case .subtitles: "Subtitles"
         }
     }
 
     /// What a file of the kind can be made into.
     static func possible(for kind: MediaKind) -> [Self] {
-        switch kind { case .video: [.video, .audio, .animation, .frames]; case .audio: [.audio]; case .image: [.image] }
+        switch kind { case .video: [.video, .audio, .animation, .frames, .subtitles]; case .audio: [.audio]; case .image: [.image]; case .subtitles: [.subtitles] }
     }
 }
 
@@ -491,10 +498,10 @@ struct EmptyQueue: View {
 
 extension MediaKind {
     var title: LocalizedStringKey {
-        switch self { case .video: "Videos"; case .audio: "Sound"; case .image: "Pictures" }
+        switch self { case .video: "Videos"; case .audio: "Sound"; case .image: "Pictures"; case .subtitles: "Subtitles" }
     }
 
     var systemImage: String {
-        switch self { case .video: "film"; case .audio: "music.note"; case .image: "photo" }
+        switch self { case .video: "film"; case .audio: "music.note"; case .image: "photo"; case .subtitles: "captions.bubble" }
     }
 }

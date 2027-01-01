@@ -23,7 +23,7 @@ public enum ImageConverter {
     }
 
     /// Other kinds hold several pictures too, but as sizes or versions of one.
-    private static func pageCount(_ source: CGImageSource) -> Int {
+    static func pageCount(_ source: CGImageSource) -> Int {
         CGImageSourceGetType(source) as String? == UTType.tiff.identifier ? CGImageSourceGetCount(source) : 1
     }
 
@@ -39,10 +39,11 @@ public enum ImageConverter {
         return isSideways ? PixelSize(height, width) : PixelSize(width, height)
     }
 
-    public static func outputSize(of size: PixelSize, resize: ImageResize) -> PixelSize {
+    /// `enlarges`: a drawing of lines and areas is as sharp at any size.
+    public static func outputSize(of size: PixelSize, resize: ImageResize, enlarges: Bool = false) -> PixelSize {
         let scale: Double = switch resize {
         case .original: 1
-        case .longSide(let limit): min(1, Double(limit) / Double(max(size.longSide, 1)))
+        case .longSide(let limit): min(enlarges ? .infinity : 1, Double(limit) / Double(max(size.longSide, 1)))
         case .percent(let percent): Double(percent) / 100
         }
         return PixelSize(max(1, Int((Double(size.width) * scale).rounded())), max(1, Int((Double(size.height) * scale).rounded())))
@@ -55,6 +56,9 @@ public enum ImageConverter {
         case .heic: UTType.heic.identifier
         case .avif: "public.avif"
         case .tiff: UTType.tiff.identifier
+        case .bmp: UTType.bmp.identifier
+        case .jp2: "public.jpeg-2000"
+        case .psd: "com.adobe.photoshop-image"
         default: nil
         }
     }
@@ -75,7 +79,7 @@ public enum ImageConverter {
         return try read(source, at: CGImageSourceGetPrimaryImageIndex(source), settings: settings, crop: crop)
     }
 
-    private static func read(_ source: CGImageSource, at index: Int, settings: ImageSettings, crop: CropArea?, hasManyPages: Bool = false) throws -> Picture {
+    static func read(_ source: CGImageSource, at index: Int, settings: ImageSettings, crop: CropArea?, hasManyPages: Bool = false) throws -> Picture {
         guard let size = size(of: source, at: index) else { throw ConversionFailure.unreadable }
         let part = crop?.size(in: size) ?? size
         let wanted = outputSize(of: part, resize: settings.resize)
@@ -100,7 +104,7 @@ public enum ImageConverter {
         return Picture(image: image, metadata: settings.keepsMetadata ? metadata(of: source, at: index) : [:], scale: min(1, Double(wanted.longSide) / Double(part.longSide)))
     }
 
-    private static func orientation(of source: CGImageSource, at index: Int) -> UInt32 {
+    static func orientation(of source: CGImageSource, at index: Int) -> UInt32 {
         (CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any])?[kCGImagePropertyOrientation] as? UInt32 ?? 1
     }
 
@@ -108,41 +112,14 @@ public enum ImageConverter {
     public static func convert(_ file: URL, to output: URL, format: OutputFormat, settings: ImageSettings, crop: CropArea? = nil) throws -> PixelSize {
         // Each picture's memory goes when it is done, not when the thread gets round to it.
         try autoreleasepool {
-            if format == .webp {
-                let picture = try read(file, settings: settings, crop: crop)
-                guard let data = WebPEncoder.encode(picture.image, quality: settings.quality) else { throw ConversionFailure.encoder(message: "WebP") }
-                try write(WebPEncoder.adding(rawDetails(picture.metadata), to: data, size: picture.size), to: output)
-                return picture.size
-            }
-            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { throw ConversionFailure.unreadable }
-            // Only a TIFF holds further pages.
-            let count = format == .tiff ? pageCount(source) : 1, pages = count > 1 ? Array(0..<count) : [CGImageSourceGetPrimaryImageIndex(source)]
-            // Into memory first: given a file, ImageIO writes to one with a name of its own beside it, and leaves that there when the disk is full.
-            let data = NSMutableData()
-            guard let type = typeIdentifier(format),
-                  let destination = CGImageDestinationCreateWithData(data, type as CFString, count, nil) else { throw ConversionFailure.encoder(message: format.name) }
-            var size: PixelSize?
-            for page in pages {
-                try autoreleasepool {
-                    let picture = try read(source, at: page, settings: settings, crop: crop, hasManyPages: count > 1)
-                    size = size ?? picture.size
-                    var properties = picture.metadata
-                    properties[kCGImageDestinationLossyCompressionQuality] = Double(settings.quality) / 100
-                    // A scan of many pages would grow a hundredfold otherwise. Nothing is lost by it.
-                    if count > 1 { properties[kCGImagePropertyTIFFDictionary] = (properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]).merging([kCGImagePropertyTIFFCompression: 5]) { $1 } }
-                    let maps = GainMap.formats.contains(format) ? GainMap.read(from: source, at: page, orientation: orientation(of: source, at: page), crop: crop, scale: picture.scale) : []
-                    if !maps.isEmpty { properties.merge(GainMap.strength(CGImageSourceCopyPropertiesAtIndex(source, page, nil) as? [CFString: Any] ?? [:])) { $1 } }
-                    CGImageDestinationAddImage(destination, format == .jpeg && hasAlpha(picture.image) ? try onWhite(picture.image) : picture.image, properties as CFDictionary)
-                    for map in maps { CGImageDestinationAddAuxiliaryDataInfo(destination, map.type, map.info as CFDictionary) }
-                }
-            }
-            guard let size, CGImageDestinationFinalize(destination) else { throw ConversionFailure.encoder(message: format.name) }
-            try write(data as Data, to: output)
+            let writer = try PictureWriter(file, format: format, settings: settings, crop: crop)
+            let (data, size) = try writer.data(quality: settings.quality)
+            try write(data, to: output)
             return size
         }
     }
 
-    private static func write(_ data: Data, to output: URL) throws {
+    static func write(_ data: Data, to output: URL) throws {
         do {
             try data.write(to: output)
         } catch {
@@ -198,8 +175,22 @@ public enum ImageConverter {
         ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
     }
 
-    /// JPEG has no transparency, and what was see-through would come out black.
-    private static func onWhite(_ image: CGImage) throws -> CGImage {
+    /// For a film: in the colours ffmpeg takes it to be in, and black where it is see-through.
+    static func writeOpaque(_ file: URL, to output: URL, longSide: Int) throws {
+        try autoreleasepool {
+            let image = try read(file, settings: ImageSettings(resize: .longSide(longSide), keepsMetadata: false), crop: nil).image
+            guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw ConversionFailure.unreadable }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let data = NSMutableData()
+            guard let drawn = context.makeImage(), let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { throw ConversionFailure.unreadable }
+            CGImageDestinationAddImage(destination, drawn, nil)
+            guard CGImageDestinationFinalize(destination) else { throw ConversionFailure.encoder(message: "PNG") }
+            try write(data as Data, to: output)
+        }
+    }
+
+    /// JPEG has no transparency, BMP none that programs agree on, and what was see-through would come out black.
+    static func onWhite(_ image: CGImage) throws -> CGImage {
         let space = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
         guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw ConversionFailure.unreadable }

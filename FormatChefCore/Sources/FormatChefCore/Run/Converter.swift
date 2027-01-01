@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 
 /// One file to convert, with everything decided.
 public struct ConversionRequest: Sendable {
@@ -14,6 +15,8 @@ public struct ConversionRequest: Sendable {
     public var pictures: @Sendable () -> [URL]
     /// Somebody has seen how many pictures will be taken out of the film, and agreed.
     public var isConfirmed: Bool
+    /// The new file gets the days the original was made and changed.
+    public var keepsDates = false
 
     public struct Naming: Hashable, Sendable {
         public var template: NameTemplate
@@ -187,6 +190,7 @@ public final class Converter: @unchecked Sendable {
             if request.settings.format == .jxl, ImageConverter.inspect(temporary)?.imageSize == nil { throw ConversionFailure.encoder(message: "") }
         } else {
             guard tools.arePresent else { throw ConversionFailure.toolMissing }
+            if let still = request.options.still?.file, !FileManager.default.fileExists(atPath: still.path) { throw ConversionFailure.picture(name: still.lastPathComponent) }
             try await measure()
             if request.settings.format.family == .video, case .targetSize(let bytes) = request.settings.video.rate, !keepsVideo {
                 size = try await fit(into: bytes, at: temporary)
@@ -206,7 +210,7 @@ public final class Converter: @unchecked Sendable {
             guard let written else {
                 throw Task.isCancelled ? ConversionFailure.cancelled : .encoder(message: "")
             }
-            if request.settings.format.family != .animation {
+            if [.video, .audio].contains(request.settings.format.family) {
                 // Nothing but a header: the original has a track and nothing in it.
                 guard let duration = written.duration else { throw ConversionFailure.unreadable }
                 breaksOffAt = breakingPoint(duration)
@@ -216,6 +220,7 @@ public final class Converter: @unchecked Sendable {
         }
         if Task.isCancelled { throw ConversionFailure.cancelled }
         let bytes = Self.fileSize(temporary)
+        if request.keepsDates { Self.copyDates(from: request.source, to: temporary) }
         let file = try OutputPlacement.place(temporary, base: request.baseName(size: size), fileExtension: request.settings.format.fileExtension, folder: folder)
         return ConversionResult(file: file, bytes: bytes, seconds: Date().timeIntervalSince(started), size: size, breaksOffAt: breaksOffAt, originalIsDamaged: isDamaged)
     }
@@ -268,8 +273,12 @@ public final class Converter: @unchecked Sendable {
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("FormatChef-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
-        if let subtitles = plan.burnedSubtitles {
-            try SubtitleFile.utf8Copy(of: subtitles, at: scratch.appendingPathComponent(CommandPlanner.burnedSubtitleName(for: subtitles)))
+        if let subtitles = plan.subtitleFile {
+            try SubtitleFile.utf8Copy(of: subtitles, at: scratch.appendingPathComponent(CommandPlanner.subtitleName(for: subtitles)))
+        }
+        if let picture = plan.picture {
+            // Turned on the way into the film: the longer side is the longer one either way.
+            try await tools.prepare(picture, as: scratch.appendingPathComponent(CommandPlanner.pictureName(request.settings.format)), for: plan.outputSize)
         }
         // Only its most talkative report has both numbers; it goes into a file, not among the lines for people. Other encoders put several frames into one.
         let isCounted = plan.arguments.contains { $0.hasSuffix("_videotoolbox") }
@@ -452,10 +461,11 @@ public final class Converter: @unchecked Sendable {
         guard let duration = request.duration else { return nil }
         let kept = request.info.fileSize > 0 ? request.info.duration.map { Double(request.info.fileSize) / $0 * duration } : nil
         switch settings.format.family {
-        case .image, .animation:
+        case .image, .animation, .subtitles:
             return nil
         case .audio:
-            guard ![.flac, .alac].contains(settings.format) else { return nil }
+            if let rate = CommandPlanner.track(request.info, options: request.options)?.bitRate, CommandPlanner.keepsSound(request.info, settings: settings, options: request.options) { return Int64(duration * Double(rate) / 8) }
+            guard ![.flac, .alac, .wavpack].contains(settings.format) else { return nil }
             if [.wav, .aiff].contains(settings.format) {
                 guard let track = request.info.audio.first else { return nil }
                 let channels = min(track.channels, settings.audio.channels ?? .max)
@@ -471,7 +481,7 @@ public final class Converter: @unchecked Sendable {
             case .bitRate(let kilobits): return Int64(duration * (Double(kilobits) + sound * tracks) * 125)
             case .quality:
                 // There is no film yet to try a few seconds of.
-                guard request.options.sequence == nil else { return nil }
+                guard request.options.sequence == nil, request.options.still == nil else { return nil }
                 guard let picture = try await sampleBitRate(nil) else { return nil }
                 return Int64(duration * (Double(picture) + sound * tracks * 1000) / 8)
             }
@@ -581,27 +591,82 @@ public final class Converter: @unchecked Sendable {
     // MARK: - Pictures
 
     private func convertPicture(to output: URL) async throws -> PixelSize {
-        let source = request.source, settings = request.settings, crop = request.options.crop
-        if settings.format == .jxl { return try await writeJPEGXL(to: output) }
-        if tools.arePresent, let size = request.info.imageSize, JPEGXL.unpacks(request.info, settings: settings, crop: crop) {
+        var settings = request.settings.image
+        let info = request.info, format = request.settings.format, crop = request.options.crop
+        // One that already is what is asked for isn't made worse.
+        if let limit = settings.maxBytes, settings.keepsMetadata, settings.resize == .original, crop == nil, info.fileSize <= limit, let size = info.imageSize, Self.isOfKind(format, request.source) {
+            try ImageConverter.write(try Data(contentsOf: request.source), to: output)
+            return size
+        }
+        if format != .jxl, tools.arePresent, let size = info.imageSize, JPEGXL.unpacks(info, settings: request.settings, crop: crop) {
             // What can't be had back after all is encoded like any other picture.
             do {
-                try await run(JPEGXL.unpacking(source) + [output.path], with: tools.djxl)
+                try await run(JPEGXL.unpacking(request.source) + [output.path], with: tools.djxl)
                 if ImageConverter.inspect(output) != nil { return size }
             } catch ConversionFailure.encoder {}
         }
+
+        let folder = try MediaTools.scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var source = request.source
+        if info.needsDecoding == true || info.isDrawing == true {
+            if info.isDrawing == true, let size = info.imageSize {
+                // Drawn so large that the part comes out at the size asked for.
+                let part = crop?.size(in: size) ?? size
+                let wanted = ImageConverter.outputSize(of: part, resize: format.isIcon && settings.resize == .original ? .longSide(IconFile.largestSide(format)) : settings.resize, enlarges: true)
+                source = try await tools.readable(source, info, longSide: Int((Double(size.longSide) * Double(wanted.longSide) / Double(part.longSide)).rounded()), in: folder)
+                settings.resize = .original
+            } else {
+                source = try await tools.readable(source, info, in: folder)
+            }
+        }
+        if let limit = settings.maxBytes { return try await fit(source, into: limit, settings, to: output, in: folder) }
+        return try await write(source, settings, to: output, in: folder)
+    }
+
+    private func write(_ source: URL, _ settings: ImageSettings, to output: URL, in folder: URL) async throws -> PixelSize {
+        let format = request.settings.format, crop = request.options.crop
+        if format == .jxl { return try await writeJPEGXL(source, settings, to: output, in: folder) }
         return try await Task.detached(priority: .userInitiated) {
-            try ImageConverter.convert(source, to: output, format: settings.format, settings: settings.image, crop: crop)
+            try ImageConverter.convert(source, to: output, format: format, settings: settings, crop: crop)
         }.value
     }
 
-    private func writeJPEGXL(to output: URL) async throws -> PixelSize {
-        guard tools.arePresent else { throw ConversionFailure.toolMissing }
-        let source = request.source, settings = request.settings.image, crop = request.options.crop
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FormatChef-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+    /// The best quality, or else the largest picture, that stays under so many bytes.
+    private func fit(_ source: URL, into limit: Int64, _ settings: ImageSettings, to output: URL, in folder: URL) async throws -> PixelSize {
+        let format = request.settings.format, crop = request.options.crop
+        guard let whole = request.info.isDrawing == true ? ImageConverter.inspect(source)?.imageSize : request.info.imageSize else { throw ConversionFailure.unreadable }
+        let full = ImageConverter.outputSize(of: crop?.size(in: whole) ?? whole, resize: settings.resize)
+        // Read once for each size, however often it is written.
+        var writer: (side: Int, writer: PictureWriter)?
+        let data = try await PictureSize.fit(under: limit, isLossless: format.isLossless) { quality, scale in
+            try Task.checkCancellationAsFailure()
+            var smaller = settings
+            (smaller.quality, smaller.lossless) = (quality, nil)
+            let side = max(1, Int((Double(full.longSide) * scale).rounded()))
+            if scale < 1 { smaller.resize = .longSide(side) }
+            if format == .jxl {
+                let file = folder.appendingPathComponent("try.jxl")
+                _ = try await writeJPEGXL(source, smaller, to: file, in: folder)
+                return try Data(contentsOf: file)
+            }
+            if writer?.side != side { writer = (side, try PictureWriter(source, format: format, settings: smaller, crop: crop)) }
+            let current = writer!.writer
+            return try await Task.detached(priority: .userInitiated) { try current.data(quality: quality).data }.value
+        }
+        guard let data else { throw ConversionFailure.cannotReachSize(bytes: limit) }
+        try ImageConverter.write(data, to: output)
+        return ImageConverter.inspect(output)?.imageSize ?? full
+    }
 
+    private static func isOfKind(_ format: OutputFormat, _ file: URL) -> Bool {
+        guard let type = ImageConverter.typeIdentifier(format), let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return false }
+        return CGImageSourceGetType(source) as String? == type
+    }
+
+    private func writeJPEGXL(_ source: URL, _ settings: ImageSettings, to output: URL, in folder: URL) async throws -> PixelSize {
+        guard tools.arePresent else { throw ConversionFailure.toolMissing }
+        let crop = request.options.crop
         if let size = request.info.imageSize, JPEGXL.packs(source, settings: settings, crop: crop) {
             // A few JPEGs can't be packed, such as those with four inks: their pixels are kept instead.
             do {
@@ -621,6 +686,16 @@ public final class Converter: @unchecked Sendable {
         }.value
         try await run(arguments + [output.path], with: tools.cjxl)
         return size
+    }
+
+    private static func copyDates(from original: URL, to file: URL) {
+        var file = file
+        // The address may still hold what was read when the file came into the list.
+        guard let dates = try? URL(fileURLWithPath: original.path).resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey]) else { return }
+        var values = URLResourceValues()
+        values.creationDate = dates.creationDate
+        values.contentModificationDate = dates.contentModificationDate
+        try? file.setResourceValues(values)
     }
 
     private static func fileSize(_ url: URL) -> Int64 {

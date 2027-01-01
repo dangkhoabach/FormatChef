@@ -23,6 +23,8 @@ public enum ConversionFailure: Error, Hashable, Sendable {
     case sourceMissing
     case noVideo
     case noAudio
+    /// No subtitles, or only pictures of text.
+    case noSubtitles
     /// "Only change the container" asked for a container that can't hold the file's codec.
     case containerCannotHold(codec: String, format: OutputFormat)
     /// Even the smallest picture came out larger than asked for.

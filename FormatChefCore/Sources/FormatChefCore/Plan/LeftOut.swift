@@ -10,6 +10,10 @@ public enum LeftOut: Hashable, Sendable {
     case gainMap(fitsOthers: Bool)
     /// The picture gets smaller, down to this, since the codec has no larger one.
     case size(PixelSize)
+    /// The new kind of file has no place for a song's cover.
+    case cover
+    /// A ringtone ends after this many seconds.
+    case ringtone(after: Double)
 }
 
 extension CommandPlanner {
@@ -17,9 +21,20 @@ extension CommandPlanner {
     public static func leftOut(_ info: MediaInfo, settings: ConversionSettings, options: FileOptions) -> [LeftOut] {
         switch settings.format.family {
         case .video: [subtitlesLeftOut(info, settings, options), smallerSize(info, settings, options)].compactMap { $0 }
-        case .image where !settings.takesFrames: [info.pageCount.flatMap { settings.format == .tiff ? nil : .pages(of: $0) }, gainMapLeftOut(info, settings, options)].compactMap { $0 }
+        case .audio: [coverLeftOut(info, settings, options), ringtone(info, settings, options)].compactMap { $0 }
+        case .image where !settings.takesFrames: [info.pageCount.flatMap { [.tiff, .pdf].contains(settings.format) ? nil : .pages(of: $0) }, gainMapLeftOut(info, settings, options)].compactMap { $0 }
         default: []
         }
+    }
+
+    private static func coverLeftOut(_ info: MediaInfo, _ settings: ConversionSettings, _ options: FileOptions) -> LeftOut? {
+        // A film's sound never had one.
+        info.kind == .audio && (info.coverIndex != nil || !options.joined.isEmpty && options.joined[0].info.coverIndex != nil) && !settings.format.holdsCover ? .cover : nil
+    }
+
+    private static func ringtone(_ info: MediaInfo, _ settings: ConversionSettings, _ options: FileOptions) -> LeftOut? {
+        guard settings.format == .m4r, let whole = options.keptDuration ?? info.duration, whole / speed(info, settings: settings, options: options) > longestRingtone + 0.1 else { return nil }
+        return .ringtone(after: longestRingtone)
     }
 
     private static func subtitlesLeftOut(_ info: MediaInfo, _ settings: ConversionSettings, _ options: FileOptions) -> LeftOut? {

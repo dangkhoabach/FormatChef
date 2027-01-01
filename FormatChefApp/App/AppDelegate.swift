@@ -37,7 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         if QuickAction.sent {
             isWorkingUnseen = true
-            QueueController.shared.addFromQuickAction(urls.filter(\.isFileURL))
+            // After the app has started, should this be what started it.
+            DispatchQueue.main.async { QueueController.shared.takeFromFinder(urls.filter(\.isFileURL)) }
             return
         }
         QueueController.shared.add(urls.filter(\.isFileURL))

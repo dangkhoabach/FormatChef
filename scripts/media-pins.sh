@@ -19,9 +19,9 @@ LAME_VERSION="4.1"
 LAME_URL="https://downloads.sourceforge.net/project/lame/lame/$LAME_VERSION/lame-$LAME_VERSION.tar.gz"
 LAME_SHA256="9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11"
 # dav1d, the AV1 decoder (BSD).
-DAV1D_VERSION="1.5.5"
+DAV1D_VERSION="1.6.0"
 DAV1D_URL="https://code.videolan.org/videolan/dav1d/-/archive/$DAV1D_VERSION/dav1d-$DAV1D_VERSION.tar.bz2"
-DAV1D_SHA256="afc5378daba30eafd11d7b4f0ec863270d7b175f38393a2e1e0ff76f3a45c8b9"
+DAV1D_SHA256="5df52713ac44bb3465aa423ff6000974a783ff09d6b0bff4099488ea30bdc061"
 # SVT-AV1, the AV1 encoder (BSD, with the AOM patent licence).
 SVTAV1_VERSION="4.3.0"
 SVTAV1_URL="https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v$SVTAV1_VERSION/SVT-AV1-v$SVTAV1_VERSION.tar.bz2"
@@ -34,6 +34,14 @@ VPX_SHA256="1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a"
 OPUS_VERSION="1.6.1"
 OPUS_URL="https://ftp.osuosl.org/pub/xiph/releases/opus/opus-$OPUS_VERSION.tar.gz"
 OPUS_SHA256="6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"
+# libvorbis, the Vorbis encoder (BSD), and libogg, which it needs (BSD):
+# ffmpeg's own Vorbis encoder is an experiment that sounds worse.
+OGG_VERSION="1.3.6"
+OGG_URL="https://ftp.osuosl.org/pub/xiph/releases/ogg/libogg-$OGG_VERSION.tar.gz"
+OGG_SHA256="83e6704730683d004d20e21b8f7f55dcb3383cdf84c0daedf30bde175f774638"
+VORBIS_VERSION="1.3.7"
+VORBIS_URL="https://ftp.osuosl.org/pub/xiph/releases/vorbis/libvorbis-$VORBIS_VERSION.tar.xz"
+VORBIS_SHA256="b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b"
 # libwebp, for animated WebP (BSD).
 WEBP_VERSION="1.6.0"
 WEBP_URL="https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-$WEBP_VERSION.tar.gz"

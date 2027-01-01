@@ -17,7 +17,8 @@ struct BuiltInPresetsPage: View {
                 .foregroundStyle(Theme.secondaryText)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12, alignment: .top)], spacing: 12) {
                     ForEach(presets) { preset in PresetCard(preset: preset, kind: kind) }
-                    if group == .video { UnderASizeCard() }
+                    if group == .video { UnderASizeCard(kind: .video) }
+                    if group == .image { UnderASizeCard(kind: .image) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -33,11 +34,18 @@ struct BuiltInPresetsPage: View {
 
     private var presets: [Preset] { Preset.builtIn.filter { PresetGroup($0) == group && !$0.isUnderASize } }
     /// Moving pictures are made from videos, and frames are taken out of them.
-    private var kind: MediaKind { switch group { case .video, .animation, .frames: .video; case .audio: .audio; case .image: .image } }
+    private var kind: MediaKind { switch group { case .video, .animation, .frames: .video; case .audio: .audio; case .image: .image; case .subtitles: .subtitles } }
 }
 
 extension Preset {
-    var isUnderASize: Bool { id.hasPrefix("under-") }
+    var isUnderASize: Bool { id.hasPrefix("under-") || id.hasPrefix("picture-under-") }
+
+    /// What the new file may weigh: 25 and "MB".
+    var limit: (number: Int64, unit: String)? {
+        var limit: Int64?
+        if settings.format.family == .image { limit = settings.image.maxBytes } else if case .targetSize(let bytes) = settings.video.rate, settings.format.family == .video { limit = bytes }
+        return limit.map { $0 < 1_000_000 ? ($0 / 1000, "KB") : ($0 / 1_000_000, "MB") }
+    }
 
     var note: LocalizedStringKey? {
         switch id {
@@ -48,6 +56,9 @@ extension Preset {
         case "editing": "Large, and quick to work with in Final Cut Pro and others."
         case "transparent": "What is see-through stays so. Large, for Final Cut Pro and others."
         case "web": "For a page of your own."
+        case "transparent-web": "What is see-through stays so, also in a browser. Small."
+        case "avi": "For DVD players, car radios and picture frames from before H.264."
+        case "ts": "For television, recorders and media servers that ask for it."
         case "container-only": "Takes seconds, and not a pixel changes."
         case "gif": "Moves everywhere, also in mail. For a few seconds."
         case "animated-webp": "Smaller than a GIF and with all colours. For the web and chats."
@@ -59,6 +70,13 @@ extension Preset {
         case "alac": "Keeps every detail, in the Music app too."
         case "wav": "Uncompressed. For editing sound."
         case "aiff": "Uncompressed, as Apple's programs write it."
+        case "ogg": "For games and free programs. Plays in browsers too."
+        case "wavpack": "Keeps every detail, like FLAC, and sound of more than 24 bits."
+        case "ac3": "Surround sound for home cinemas and discs."
+        case "ringtone": "The first 40 seconds, or the part you cut out."
+        case "srt": "The one every player knows."
+        case "vtt": "For videos on web pages."
+        case "ass": "With fonts, colours and places, for programs that use them."
         case "jpeg": "Opens everywhere. For photos."
         case "png": "Keeps every pixel, and what is see-through. For screenshots and drawings."
         case "heic": "Smaller than a JPEG. For Apple devices."
@@ -71,6 +89,12 @@ extension Preset {
         case "picture-every-second": "To look through a film, or to find one moment."
         case "picture-of-each-scene": "One picture each time the film cuts to something else."
         case "web-image": "At most 1920 pixels, without place and camera."
+        case "pdf": "One page for each picture. To print or send."
+        case "ico": "Seven sizes in one file, from 16 to 256 pixels. Also for favicons."
+        case "icns": "Every size macOS asks for, up to 1024 pixels."
+        case "jp2": "For archives, cinema and medicine, which ask for it."
+        case "psd": "One layer, for Photoshop and others like it."
+        case "bmp": "Uncompressed. For old programs and devices."
         default: nil
         }
     }
@@ -145,31 +169,33 @@ private struct DefaultMark: View {
     }
 
     private var title: LocalizedStringKey {
-        switch kind { case .video: "For new videos"; case .audio: "For new sound"; case .image: "For new pictures" }
+        switch kind { case .video: "For new videos"; case .audio: "For new sound"; case .image: "For new pictures"; case .subtitles: "For new subtitles" }
     }
 }
 
 /// Four presets that differ in one number are one card.
 private struct UnderASizeCard: View {
+    let kind: MediaKind
     private let controller = QueueController.shared
 
     var body: some View {
-        let chosen = controller.preset(for: .video)
+        let chosen = controller.preset(for: kind)
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top, spacing: 10) {
                 PresetSymbol(name: "scalemass")
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Under a size").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.text)
-                    Text(verbatim: "MP4 · H.264 · AAC").font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText)
-                    if chosen.isUnderASize { DefaultMark(kind: .video).padding(.top, 3) }
+                    Text(verbatim: kind == .image ? "JPEG" : "MP4 · H.264 · AAC").font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText)
+                    if chosen.isUnderASize { DefaultMark(kind: kind).padding(.top, 3) }
                 }
             }
             Text("Never over the limit. The picture gets smaller when it has to.").font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
             HStack(spacing: 6) {
-                ForEach(Preset.builtIn.filter(\.isUnderASize)) { preset in
+                let presets = Preset.builtIn.filter { $0.isUnderASize && PresetGroup($0) == (kind == .image ? .image : .video) }
+                ForEach(presets) { preset in
                     let isChosen = preset.id == chosen.id
-                    Button { controller.setPreset(preset, for: .video) } label: {
-                        Text(verbatim: size(preset))
+                    Button { controller.setPreset(preset, for: kind) } label: {
+                        Text(verbatim: "\(preset.limit?.number ?? 0)")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(isChosen ? Theme.onAccent : Theme.text)
                             .padding(.horizontal, 7)
@@ -180,8 +206,11 @@ private struct UnderASizeCard: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(verbatim: preset.title))
                     .accessibilityAddTraits(isChosen ? .isSelected : [])
+                    // Once after all that are counted in it.
+                    if let unit = preset.limit?.unit, unit != presets.drop(while: { $0.id != preset.id }).dropFirst().first?.limit?.unit {
+                        Text(verbatim: unit).font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText).padding(.trailing, 4).accessibilityHidden(true)
+                    }
                 }
-                Text(verbatim: "MB").font(.system(size: 11.5)).foregroundStyle(Theme.secondaryText).accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 84, maxHeight: .infinity, alignment: .topLeading)
@@ -189,10 +218,6 @@ private struct UnderASizeCard: View {
         .background(chosen.isUnderASize ? Theme.selection : Theme.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(chosen.isUnderASize ? Theme.accentText : Theme.line))
         .accessibilityElement(children: .contain)
-    }
-
-    private func size(_ preset: Preset) -> String {
-        if case .targetSize(let bytes) = preset.settings.video.rate { "\(bytes / 1_000_000)" } else { "" }
     }
 }
 
@@ -259,7 +284,7 @@ struct OwnPresetsPage: View {
             Spacer(minLength: 8)
             Menu {
                 ForEach(MediaKind.allCases.filter { PresetGroup.possible(for: $0).contains(PresetGroup(preset)) }, id: \.self) { kind in
-                    Button(kind == .video ? "Use for New Videos" : kind == .audio ? "Use for New Sound" : "Use for New Pictures") { QueueController.shared.setPreset(preset, for: kind) }
+                    Button(kind == .video ? "Use for New Videos" : kind == .audio ? "Use for New Sound" : kind == .image ? "Use for New Pictures" : "Use for New Subtitles") { QueueController.shared.setPreset(preset, for: kind) }
                 }
                 Divider()
                 Button("Rename…") { newName = preset.name; renamed = preset }

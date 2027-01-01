@@ -189,7 +189,7 @@ struct PartsPlanTests {
         var options = FileOptions(parts: parts, subtitles: SubtitleChoice(file: file, mode: .burned(SubtitleStyle())))
         let plan = try request(.film(), options, rotation: 90)
         let graph = try #require(plan.value("-filter_complex"))
-        #expect(plan.burnedSubtitles == file)
+        #expect(plan.subtitleFile == file)
         #expect(graph.components(separatedBy: "transpose=clock,setpts=PTS+").count == 3 && graph.components(separatedBy: "transpose").count == 3 && graph.components(separatedBy: "subtitles=").count == 3)
         #expect(graph.contains("setpts=PTS+5.000000/TB") && graph.contains("setpts=PTS-20.000000/TB"))
         // A track would have the times of the whole film.

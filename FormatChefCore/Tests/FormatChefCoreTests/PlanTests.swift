@@ -145,16 +145,16 @@ struct PlanTests {
         #expect(mkv.value("-metadata:s:s:2") == "language=vie" && mkv.values("-map").last == "1:0")
     }
 
-    @Test func burnedSubtitlesFollowTheCutAndCannotLeaveTheFilter() throws {
+    @Test func subtitleFileFollowTheCutAndCannotLeaveTheFilter() throws {
         let style = SubtitleStyle(fontName: "Arial':x=[1]", fontSize: 22, position: .top)
         let choice = SubtitleChoice(file: URL(fileURLWithPath: "/s/it's, here.srt"), mode: .burned(style))
         let plan = try plan("plays-everywhere", .film(), FileOptions(cut: TimeRangeCut(start: 5, end: 8), subtitles: choice))
-        #expect(plan.encodesVideo && plan.burnedSubtitles == choice.file)
+        #expect(plan.encodesVideo && plan.subtitleFile == choice.file)
         #expect(plan.value("-vf") == "setpts=PTS+5.000000/TB,subtitles=filename=subtitles.srt:force_style='FontName=Arialx1,FontSize=22,Alignment=8',setpts=PTS-5.000000/TB,format=yuv420p")
     }
 
     @Test func everyPresetReadsFilesOnlyAndNamesItsContainer() throws {
-        let film = MediaInfo.film("vp9")
+        let film = MediaInfo.film("vp9", subtitles: [SubtitleStream(index: 2, codec: "subrip")])
         for preset in Preset.builtIn where preset.settings.format.family != .image {
             let plan = try CommandPlanner.plan(source: source, info: preset.id == "container-only" ? .film() : film, settings: preset.settings, chip: .appleSilicon)
             #expect(plan.value("-protocol_whitelist") == "file,pipe,fd", "\(preset.id)")

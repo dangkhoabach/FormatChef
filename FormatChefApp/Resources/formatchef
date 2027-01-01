@@ -1,0 +1,9 @@
+#!/bin/sh
+# FormatChef in Terminal. Settings in the app shows how to put it in your path;
+# `formatchef --help` tells the rest.
+self="$0"
+while [ -L "$self" ]; do
+  link="$(readlink "$self")"
+  case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
+done
+exec "$(cd "$(dirname "$self")/.." && pwd)/MacOS/FormatChef" --command-line "$@"

@@ -245,6 +245,77 @@ struct RenderTests {
         controller.remove(Set(queue.jobs.map(\.id)))
     }
 
+    /// The panel for files from Finder, and what came with it: covers, films of one picture, icons, subtitles.
+    @Test func renderQuickPicker() async throws {
+        let languageBefore = UserDefaults.standard.string(forKey: "languagePreference")
+        defer { UserDefaults.standard.set(languageBefore, forKey: "languagePreference") }
+        let folder = try Folder(), image = { (size: String) in "-f lavfi -i gradients=s=\(size):c0=0xf6e7a8:c1=0x414a86:nb_colors=2 -frames:v 1" }
+        try folder.write("Lines.srt", "1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+        try await clip(folder.file("Beach trip with everyone, the second day.mov"), "-f lavfi -i gradients=s=1920x1080:r=30:d=12:c0=0x8fd3f4:c1=0x2b6f8a:nb_colors=2 -f lavfi -i sine=440:d=12 -i \(folder.file("Lines.srt").path) -map 0 -map 1 -map 2 -c:v hevc_videotoolbox -b:v 12M -tag:v hvc1 -c:a aac_at -c:s mov_text")
+        for name in ["Morning.jpg", "Noon.jpg", "Night.jpg"] { try await clip(folder.file(name), image("2400x1800")) }
+        try await clip(folder.file("plain.mp3"), "-f lavfi -i sine=440:d=70 -ac 2 -b:a 192k")
+        try await clip(folder.file("Evening song.mp3"), "-i \(folder.file("plain.mp3").path) -i \(folder.file("Noon.jpg").path) -map 0 -map 1 -c copy -disposition:v attached_pic")
+        try folder.write("Logo.svg", "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='#2b6f8a'/><path d='M7 17V7h10v3h-6v2h5v3h-5v2z' fill='#fff'/></svg>")
+        let controller = QueueController.shared, queue = controller.queue, film = folder.file("Beach trip with everyone, the second day.mov"), song = folder.file("Evening song.mp3")
+        let own = PresetStore.shared.add(name: "Gửi mẹ xem trên TV", settings: Preset.builtIn("older-devices")!.settings)
+        defer { PresetStore.shared.remove(own.id) }
+
+        func panel(_ name: String, _ files: [URL], height: CGFloat) async throws {
+            let picker = QuickPicker()
+            picker.read(files)
+            try await until { picker.phase != .reading }
+            try await draw("quick-\(name)", QuickPickerView(picker: picker), NSSize(width: QuickPickerView.width, height: height))
+        }
+        try await panel("film", [film], height: 480)
+        try await panel("song", [song], height: 300)
+        try await panel("pictures", ["Morning.jpg", "Noon.jpg", "Night.jpg"].map(folder.file), height: 340)
+        try await panel("mixed", [film, folder.file("Noon.jpg")], height: 220)
+        try await panel("picture-and-song", [folder.file("Noon.jpg"), song], height: 260)
+        try await panel("useless", [try folder.write("Notes.docx")], height: 180)
+        let working = QuickPicker()
+        working.read([film])
+        try await until { working.phase != .reading }
+        try await draw("quick-reading", QuickPickerView(picker: QuickPicker()), NSSize(width: QuickPickerView.width, height: 220))
+        working.choose(Preset.builtIn("web"))
+        try await until { working.fraction > 0.05 }
+        controller.togglePause()
+        try await draw("quick-paused", QuickPickerView(picker: working), NSSize(width: QuickPickerView.width, height: 160))
+        controller.togglePause()
+        try await draw("quick-working", QuickPickerView(picker: working), NSSize(width: QuickPickerView.width, height: 160))
+        try await until { working.hasEnded }
+        try await draw("quick-done", QuickPickerView(picker: working), NSSize(width: QuickPickerView.width, height: 160))
+        controller.remove(Set(queue.jobs.map(\.id)))
+
+        for group in [PresetGroup.audio, .image, .subtitles] { try await draw("presets-\(group)", BuiltInPresetsPage(group: group).themed(), NSSize(width: 1000, height: group == .image ? 760 : 460)) }
+        controller.add([film, song, folder.file("plain.mp3"), folder.file("Noon.jpg"), folder.file("Logo.svg"), folder.file("Lines.srt")])
+        try await until { queue.jobs.count == 6 && !queue.jobs.contains { $0.state == .reading } }
+        func inspector(_ name: String, _ job: ConversionJob, height: CGFloat = 760) async throws {
+            controller.selection = [job.id]
+            try await draw("settings-of-\(name)", Inspector().themed(), NSSize(width: 272, height: height))
+        }
+        let jobs = queue.jobs
+        try await inspector("song", jobs[1], height: 640)
+        queue.change([jobs[1].id]) { $0.audio.keepsSound = true }
+        queue.changeOptions(jobs[1].id) { $0.cover = .replace(folder.file("Morning.jpg")) }
+        try await inspector("song-kept", jobs[1], height: 640)
+        controller.showOwnCover(with: [jobs[1].id])
+        try await inspector("still-film", jobs[1], height: 860)
+        queue.change([jobs[3].id]) { $0.image.maxBytes = 500_000 }
+        try await inspector("picture-under", jobs[3])
+        queue.apply(Preset.builtIn("icns")!, to: [jobs[4].id])
+        try await inspector("icon", jobs[4], height: 560)
+        queue.apply(Preset.builtIn("pdf")!, to: [jobs[3].id])
+        try await inspector("pdf", jobs[3])
+        try await inspector("subtitles", jobs[5], height: 360)
+        queue.apply(Preset.builtIn("vtt")!, to: [jobs[0].id])
+        try await inspector("subtitles-of-film", jobs[0], height: 560)
+        queue.apply(Preset.builtIn("ringtone")!, to: [jobs[2].id])
+        controller.selection = [jobs[2].id, jobs[3].id]
+        try await page(.all, "new-kinds", large)
+        try await page(.all, "new-kinds-small", small)
+        controller.remove(Set(queue.jobs.map(\.id)))
+    }
+
     /// Films from pictures, and pictures out of films.
     @Test func renderPictures() async throws {
         let languageBefore = UserDefaults.standard.string(forKey: "languagePreference")
