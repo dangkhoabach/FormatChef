@@ -119,6 +119,8 @@ public final class Converter: @unchecked Sendable {
     private var log = Log()
     /// Measured once, before the first run that needs it.
     private var loudness: [SoundSource: Loudness] = [:]
+    /// For the tests; see `ToolProcess.pause()`.
+    var breathInterval = 20.0
 
     public init(
         _ request: ConversionRequest, tools: MediaTools, temporaryFiles: TemporaryFiles, chip: EncoderChip = .current,
@@ -250,22 +252,32 @@ public final class Converter: @unchecked Sendable {
     }
 
     private func encode(_ plan: CommandPlan, to output: URL, reports: Bool = true) async throws {
-        let progress = ProgressReader(plan, send: reports ? onProgress : nil)
-        try await encode(plan, to: output, feeder: nil) { progress.add($0) }
+        // The encoder of the Mac drops frames when it hears nothing from ffmpeg for a minute, as when the Mac slept during a pause, and ffmpeg
+        // calls that a success. What is missing can't be put in afterwards: the film is made once more.
+        for isLastTry in [false, true] {
+            let progress = ProgressReader(plan, send: reports ? onProgress : nil)
+            guard let frames = try await encode(plan, to: output, feeder: nil, onLine: { progress.add($0) }), frames.written != frames.encoded else { return }
+            if isLastTry { throw ConversionFailure.frames(written: frames.written, expected: frames.encoded) }
+        }
     }
 
-    private func encode(_ plan: CommandPlan, to output: URL, feeder: FrameFeeder?, onLine: @escaping @Sendable (String) -> Void) async throws {
+    /// Gives how many frames went into the encoder of the Mac and how many came out of it, when that is what encodes the picture.
+    @discardableResult
+    private func encode(_ plan: CommandPlan, to output: URL, feeder: FrameFeeder?, onLine: @escaping @Sendable (String) -> Void) async throws -> (encoded: Int, written: Int)? {
         try Task.checkCancellationAsFailure()
-        var scratch: URL?
-        defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("FormatChef-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
         if let subtitles = plan.burnedSubtitles {
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FormatChef-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            scratch = folder
-            try SubtitleFile.utf8Copy(of: subtitles, at: folder.appendingPathComponent(CommandPlanner.burnedSubtitleName(for: subtitles)))
+            try SubtitleFile.utf8Copy(of: subtitles, at: scratch.appendingPathComponent(CommandPlanner.burnedSubtitleName(for: subtitles)))
         }
-        let lines = try await run(plan.arguments + [output.path], in: scratch, feeder: feeder, onLine: onLine)
+        // Only its most talkative report has both numbers; it goes into a file, not among the lines for people. Other encoders put several frames into one.
+        let isCounted = plan.arguments.contains { $0.hasSuffix("_videotoolbox") }
+        let lines = try await run(plan.arguments + [output.path], in: scratch, environment: isCounted ? ["FFREPORT": "file=report.txt:level=40"] : [:], feeder: feeder, onLine: onLine)
         lock.withLock { log.lines += lines }
+        guard isCounted else { return nil }
+        let report = (try? Data(contentsOf: scratch.appendingPathComponent("report.txt"))).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return report.firstMatch(of: /\(video\): (\d+) frames encoded; (\d+) packets muxed/).flatMap { match in Int(match.1).flatMap { encoded in Int(match.2).map { (encoded, $0) } } }
     }
 
     // MARK: - Many pictures as one film
@@ -326,11 +338,11 @@ public final class Converter: @unchecked Sendable {
 
     /// Runs ffmpeg, or another of the programs, to its end and gives what it wrote to stderr.
     @discardableResult
-    private func run(_ arguments: [String], with tool: URL? = nil, in directory: URL? = nil, feeder: FrameFeeder? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String] {
+    private func run(_ arguments: [String], with tool: URL? = nil, in directory: URL? = nil, environment: [String: String] = [:], feeder: FrameFeeder? = nil, onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [String] {
         try Task.checkCancellationAsFailure()
         let tool = tool ?? tools.ffmpeg
         lock.withLock { log.commands.append(Self.commandLine(arguments, tool: tool.lastPathComponent)) }
-        let process = ToolProcess(tool, arguments: arguments, directory: directory, input: feeder?.pipe.fileHandleForReading, onLine: onLine)
+        let process = ToolProcess(tool, arguments: arguments, directory: directory, environment: environment, input: feeder?.pipe.fileHandleForReading, breathInterval: breathInterval, onLine: onLine)
         lock.withLock {
             self.process = process
             self.feeder = feeder
@@ -338,14 +350,16 @@ public final class Converter: @unchecked Sendable {
             if isPaused { if let feeder { feeder.pause() } else { process.pause() } }
         }
         let exit = try await process.run()
+        // What ffmpeg says about its report is of no use to anybody.
+        let lines = exit.errorLines.filter { line in !["ffmpeg started on ", "Report written to ", "Log level: "].contains { line.hasPrefix($0) } }
         lock.withLock {
             self.process = nil
             self.feeder = nil
-            if !exit.succeeded { log.lines += exit.errorLines }
+            if !exit.succeeded { log.lines += lines }
         }
         if Task.isCancelled { throw ConversionFailure.cancelled }
-        guard exit.succeeded else { throw ConversionFailure.from(errorLines: exit.errorLines, status: exit.status) }
-        return exit.errorLines
+        guard exit.succeeded else { throw ConversionFailure.from(errorLines: lines, status: exit.status) }
+        return lines
     }
 
     /// The command as it could be typed into Terminal.
@@ -364,7 +378,7 @@ public final class Converter: @unchecked Sendable {
         guard let duration = request.duration else { throw ConversionFailure.unreadable }
         guard var budget = TargetSize.budget(
             bytes: target, duration: duration, hasAudio: request.options.audio != .none && !(request.info.audio.isEmpty && request.options.audio == .all),
-            audioKilobits: settings.audio.bitRate ?? 128, codec: settings.video.codec
+            audioKilobits: settings.audio.bitRate ?? 128, subtitles: request.info.subtitles.filter(\.isText).count, codec: settings.video.codec
         ) else { throw ConversionFailure.cannotReachSize(bytes: target) }
         let candidates: [Int?] = TargetSize.candidates(
             size: request.options.crop?.size(in: video.size) ?? video.size, maxShortSide: settings.video.maxShortSide, frameRate: min(video.frameRate * min(1, request.speed), settings.video.maxFrameRate ?? .infinity),

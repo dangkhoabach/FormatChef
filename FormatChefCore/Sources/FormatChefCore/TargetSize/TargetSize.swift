@@ -7,13 +7,15 @@ public enum TargetSize {
     static let steps = [1080, 720, 540, 360, 240]
     /// Below this the picture is not worth having.
     static let leastBitRate = 40_000
+    /// About what a track of subtitles takes.
+    static let subtitleBitRate = 250
 
     /// What each second may take, split between sound and picture. Nil when the target is too small for any picture.
-    public static func budget(bytes: Int64, duration: Double, hasAudio: Bool, audioKilobits: Int, codec: VideoCodec) -> (video: Int, audioKilobits: Int)? {
+    public static func budget(bytes: Int64, duration: Double, hasAudio: Bool, audioKilobits: Int, subtitles: Int = 0, codec: VideoCodec) -> (video: Int, audioKilobits: Int)? {
         guard bytes > 0, duration > 0 else { return nil }
         let total = Double(bytes) * 8 / duration
         // HEVC runs over what it was asked for a little more often than H.264.
-        let usable = total * (codec == .hevc ? 0.95 : 0.97)
+        let usable = total * (codec == .hevc ? 0.95 : 0.97) - Double(subtitles * subtitleBitRate)
         // The sound gives way first: at most a sixth of what there is, in steps that still sound like something.
         let audio = !hasAudio ? 0 : [audioKilobits, 128, 96, 64, 48, 32].first { $0 <= audioKilobits && Double($0) * 1000 <= usable / 6 } ?? 32
         let video = Int(usable) - audio * 1000

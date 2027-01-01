@@ -16,7 +16,7 @@ public enum ProbeParser {
         if format?.format_name == "image2" || format?.format_name?.hasSuffix("_pipe") == true && (number(format?.duration) ?? 0) == 0 { throw ConversionFailure.unreadable }
         let longest = streams.compactMap { number($0.duration) }.max()
         let duration = number(format?.duration) ?? longest
-        return MediaInfo(
+        var info = MediaInfo(
             kind: video != nil ? .video : .audio,
             formatName: formatName(format?.format_name ?? "", fileExtension: fileExtension),
             fileSize: format?.size.flatMap(Int64.init) ?? 0,
@@ -29,6 +29,19 @@ public enum ProbeParser {
                 SubtitleStream(index: $0.index ?? 0, codec: $0.codec_name ?? "", language: language($0))
             }
         )
+        if video != nil { info.recording = recording(format?.tags ?? [:]) }
+        return info
+    }
+
+    /// iPhones, Android phones and cameras each have their own names for it, and an MKV has them in capitals.
+    private static func recording(_ tags: [String: String]) -> Recording? {
+        let tags = Dictionary(tags.map { ($0.key.lowercased(), $0.value) }) { first, _ in first }
+        let apple = "com.apple.quicktime.", android = "com.android."
+        let recording = Recording(
+            date: tags[apple + "creationdate"], place: tags[apple + "location.iso6709"] ?? tags["location"],
+            make: tags[apple + "make"] ?? tags[android + "manufacturer"] ?? tags["make"], model: tags[apple + "model"] ?? tags[android + "model"] ?? tags["model"]
+        )
+        return recording == Recording() ? nil : recording
     }
 
     private static func videoStream(_ stream: Stream) -> VideoStream? {
@@ -104,6 +117,7 @@ public enum ProbeParser {
         var duration: String?
         var start_time: String?
         var size: String?
+        var tags: [String: String]?
     }
 
     private struct Stream: Decodable {

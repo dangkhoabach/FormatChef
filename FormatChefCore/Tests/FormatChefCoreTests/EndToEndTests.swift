@@ -164,6 +164,7 @@ struct EndToEndTests {
         #expect(fast.log.commands.first?.contains("-c:v copy") == true)
         let exact = try await convert(clip, settings, FileOptions(cut: TimeRangeCut(start: 5.3, end: 6.8)), folder: folder)
         #expect(abs((exact.info.duration ?? 0) - 1.5) < 1.0 / 30 + 0.01, "\(exact.info.duration ?? 0)")
+        #expect(exact.log.commands.count == 1 && exact.log.lines.first?.hasPrefix("Input #0") == true, "\(exact.log.lines.prefix(3))")
     }
 
     @Test func replacedSoundIsAsLongAsThePicture() async throws {

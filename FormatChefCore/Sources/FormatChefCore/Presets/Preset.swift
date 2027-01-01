@@ -36,7 +36,7 @@ extension Preset {
         Preset(id: "transparent", name: "Keeps transparency", settings: ConversionSettings(
             format: .mov, video: VideoSettings(codec: .proRes, keepsHDR: true, keepsTransparency: true))),
         Preset(id: "web", name: "Web page", settings: ConversionSettings(
-            format: .webm, video: VideoSettings(codec: .vp9, maxShortSide: 1080), audio: AudioSettings(bitRate: 128))),
+            format: .webm, video: VideoSettings(codec: .vp9, maxShortSide: 1080, keepsDetails: false), audio: AudioSettings(bitRate: 128))),
         Preset(id: "container-only", name: "Change the container only", settings: ConversionSettings(
             format: .mp4, video: VideoSettings(codec: .copy))),
         // Animation

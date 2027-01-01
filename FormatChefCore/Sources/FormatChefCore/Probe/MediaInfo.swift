@@ -114,6 +114,23 @@ public struct SubtitleStream: Hashable, Codable, Sendable {
     public var isText: Bool { ["subrip", "ass", "ssa", "webvtt", "mov_text", "ttml", "text"].contains(codec) }
 }
 
+/// When, where and with what a film was recorded, as the file says it.
+public struct Recording: Hashable, Codable, Sendable {
+    /// "2026-06-01T10:04:05+0700"; nil when it is only the day of the file.
+    public var date: String?
+    /// "+21.0300+105.8500+010.000/"
+    public var place: String?
+    public var make: String?
+    public var model: String?
+
+    public init(date: String? = nil, place: String? = nil, make: String? = nil, model: String? = nil) {
+        self.date = date
+        self.place = place
+        self.make = make
+        self.model = model
+    }
+}
+
 /// What FormatChef knows about a file before converting it.
 public struct MediaInfo: Hashable, Codable, Sendable {
     public var kind: MediaKind
@@ -135,6 +152,12 @@ public struct MediaInfo: Hashable, Codable, Sendable {
     public var holdsJPEG: Bool?
     /// Of a film that is still to be made from pictures.
     public var pictureCount: Int?
+    /// Of a TIFF with more than one.
+    public var pageCount: Int?
+    /// Of a photo that gets brighter than white on a screen that can.
+    public var gainMap: GainMap?
+    /// Of a film that says something about it.
+    public var recording: Recording?
 
     public init(
         kind: MediaKind, formatName: String = "", fileSize: Int64 = 0, duration: Double? = nil, startTime: Double = 0,
@@ -152,6 +175,14 @@ public struct MediaInfo: Hashable, Codable, Sendable {
         self.subtitles = subtitles
         self.imageSize = imageSize
         self.holdsJPEG = holdsJPEG
+    }
+
+    /// How much brighter each part of a photo gets is a picture of its own in the file.
+    public enum GainMap: String, Codable, Sendable {
+        /// In grey, which FormatChef takes over.
+        case gray
+        /// In colour, which ImageIO doesn't hand out.
+        case color
     }
 }
 

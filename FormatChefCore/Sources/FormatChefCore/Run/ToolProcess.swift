@@ -36,13 +36,14 @@ public final class ToolProcess: @unchecked Sendable {
 
     /// `onLine` gets each line of stdout, on a queue of its own. `input` is closed here once the tool has it, so that whoever writes
     /// to the other end hears when the tool has ended.
-    public init(_ tool: URL, arguments: [String], directory: URL? = nil, input: FileHandle? = nil, breathInterval: Double = 20, onLine: @escaping @Sendable (String) -> Void = { _ in }) {
+    public init(_ tool: URL, arguments: [String], directory: URL? = nil, environment: [String: String] = [:], input: FileHandle? = nil, breathInterval: Double = 20, onLine: @escaping @Sendable (String) -> Void = { _ in }) {
         self.onLine = onLine
         self.input = input
         self.breathInterval = breathInterval
         process.executableURL = tool
         process.arguments = arguments
         process.currentDirectoryURL = directory
+        if !environment.isEmpty { process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 } }
         process.standardInput = input ?? FileHandle.nullDevice
         process.standardOutput = outputPipe
         process.standardError = errorPipe

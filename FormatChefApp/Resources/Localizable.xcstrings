@@ -790,6 +790,62 @@
         }
       }
     },
+    "%lld subtitle tracks don't go in.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld subtitle track doesn't go in."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld subtitle tracks don't go in."
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld phụ đề không vào được tệp mới."
+          }
+        }
+      }
+    },
+    "%lld subtitle tracks don't go in. An MKV can hold them.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld subtitle track doesn't go in. An MKV can hold it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld subtitle tracks don't go in. An MKV can hold them."
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld phụ đề không vào được tệp mới. MKV chứa được."
+          }
+        }
+      }
+    },
     "%lld videos from %lld pictures": {
       "localizations": {
         "vi": {
@@ -1657,6 +1713,16 @@
         }
       }
     },
+    "Date, place, camera and title": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngày quay, vị trí, máy quay và tên phim"
+          }
+        }
+      }
+    },
     "Day the original was made": {
       "localizations": {
         "vi": {
@@ -2420,6 +2486,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Giữ nền trong suốt"
+          }
+        }
+      }
+    },
+    "Keep video details": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ thông tin video"
           }
         }
       }
@@ -3365,6 +3441,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chỉ ảnh mới đổi sang %@ được. Hãy chọn preset khác."
+          }
+        }
+      }
+    },
+    "Only the first of %lld pages goes in. A TIFF can hold all of them.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ trang đầu trong %lld trang vào tệp mới. TIFF chứa được tất cả."
           }
         }
       }
@@ -4360,6 +4446,36 @@
         }
       }
     },
+    "The HDR part of this photo doesn't go in.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phần HDR của ảnh này không vào tệp mới."
+          }
+        }
+      }
+    },
+    "The HDR part of this photo doesn't go in. JPEG, HEIC and AVIF can hold it.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phần HDR của ảnh này không vào tệp mới. JPEG, HEIC và AVIF chứa được."
+          }
+        }
+      }
+    },
+    "The picture gets smaller, %@: the Mac makes no larger one in H.264. HEVC keeps the size.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hình nhỏ lại còn %@: máy Mac không tạo được H.264 lớn hơn. HEVC giữ nguyên cỡ."
+          }
+        }
+      }
+    },
     "The pictures need about %@, and only %@ are free.": {
       "localizations": {
         "vi": {
@@ -4766,7 +4882,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ngay chỗ này có khung hình khoá: đoạn cắt sẽ bắt đầu đúng chỗ bạn muốn."
+            "value": "Ngay chỗ này có khung hình chính: đoạn cắt sẽ bắt đầu đúng chỗ bạn muốn."
           }
         }
       }
@@ -5554,7 +5670,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Không mã hoá lại thì phim chỉ bắt đầu được ở khung hình khoá. Đang tìm khung khoá trước điểm bạn chọn."
+            "value": "Không mã hoá lại thì phim chỉ bắt đầu được ở khung hình chính. Đang tìm khung chính trước điểm bạn chọn."
           }
         }
       }
@@ -5564,7 +5680,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Không mã hoá lại thì phim chỉ bắt đầu được ở khung hình khoá. Đoạn này sẽ bắt đầu ở %@, sớm hơn %@ giây."
+            "value": "Không mã hoá lại thì phim chỉ bắt đầu được ở khung hình chính. Đoạn này sẽ bắt đầu ở %@, sớm hơn %@ giây."
           }
         }
       }

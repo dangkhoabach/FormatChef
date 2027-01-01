@@ -29,10 +29,12 @@ public struct VideoSettings: Hashable, Codable, Sendable {
     public var keepsHDR: Bool
     /// ProRes only: what is see-through stays so. Larger, and encoded by the processor.
     public var keepsTransparency: Bool?
+    /// Day, place, camera and title; nil keeps them, as for pictures.
+    public var keepsDetails: Bool?
 
     public init(
         codec: VideoCodec, rate: VideoRate = .quality(.standard), maxShortSide: Int? = nil, maxFrameRate: Double? = nil,
-        rotation: Int = 0, keepsMatchingVideo: Bool = false, keepsHDR: Bool = false, keepsTransparency: Bool? = nil
+        rotation: Int = 0, keepsMatchingVideo: Bool = false, keepsHDR: Bool = false, keepsTransparency: Bool? = nil, keepsDetails: Bool? = nil
     ) {
         self.codec = codec
         self.rate = rate
@@ -42,6 +44,7 @@ public struct VideoSettings: Hashable, Codable, Sendable {
         self.keepsMatchingVideo = keepsMatchingVideo
         self.keepsHDR = keepsHDR
         self.keepsTransparency = keepsTransparency
+        self.keepsDetails = keepsDetails
     }
 }
 

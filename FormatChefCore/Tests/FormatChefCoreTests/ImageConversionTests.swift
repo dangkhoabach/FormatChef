@@ -40,13 +40,16 @@ struct ImageConversionTests {
         let folder = try Folder()
         let source = folder.file("a.jpg")
         try makePicture(source, type: .jpeg)
-        for format in [OutputFormat.jpeg, .heic, .tiff, .png] {
+        for format in [OutputFormat.jpeg, .heic, .tiff, .png, .avif, .webp] {
             let kept = folder.file("kept.\(format.rawValue)"), dropped = folder.file("dropped.\(format.rawValue)")
             try ImageConverter.convert(source, to: kept, format: format, settings: ImageSettings())
             try ImageConverter.convert(source, to: dropped, format: format, settings: ImageSettings(keepsMetadata: false))
             #expect(try properties(kept)[kCGImagePropertyGPSDictionary] != nil, "\(format)")
             #expect(try properties(dropped)[kCGImagePropertyGPSDictionary] == nil, "\(format)")
             #expect((try properties(dropped)[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifLensModel] == nil)
+            #expect((try properties(kept)[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifLensModel] as? String == "Test lens", "\(format)")
+            // WebP is always sRGB here.
+            if format == .webp { continue }
             // Display P3 pictures would look dull without their profile.
             #expect((try properties(dropped)[kCGImagePropertyProfileName] as? String)?.contains("P3") == true, "\(format)")
         }
@@ -83,5 +86,15 @@ struct ImageConversionTests {
         let folder = try Folder()
         try Data("text".utf8).write(to: folder.file("a.jpg"))
         #expect(ImageConverter.inspect(folder.file("a.jpg")) == nil)
+    }
+
+    @Test func aSeeThroughWebPKeepsItsDetailsAndItsTransparency() throws {
+        let folder = try Folder()
+        let source = folder.file("a.png"), output = folder.file("b.webp")
+        try makePicture(source, 401, 301)
+        try ImageConverter.convert(source, to: output, format: .webp, settings: ImageSettings())
+        #expect(try properties(output)[kCGImagePropertyGPSDictionary] != nil)
+        let image = try #require(CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(output as CFURL, nil)!, 0, nil))
+        #expect(ImageConverter.hasAlpha(image) && image.width == 401 && image.height == 301)
     }
 }

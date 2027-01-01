@@ -156,6 +156,12 @@ public enum CommandPlanner {
         return outputSize(of: size, maxShortSide: short)
     }
 
+    /// The size a film is encoded at, before it is turned. The Mac's H.264 encoder refuses larger frames; those of the others go far beyond any film.
+    static func filmSize(of size: PixelSize, maxShortSide: Int?, codec: VideoCodec) -> PixelSize {
+        let size = outputSize(of: size, maxShortSide: maxShortSide)
+        return codec == .h264 ? fitted(size, to: codec) : size
+    }
+
     static func animationSize(of size: PixelSize, maxLongSide: Int) -> PixelSize {
         let scale = min(1, Double(maxLongSide) / Double(max(size.longSide, 1)))
         return PixelSize(max(1, Int((Double(size.width) * scale).rounded())), max(1, Int((Double(size.height) * scale).rounded())))
@@ -173,6 +179,16 @@ public enum CommandPlanner {
               settings.ffmpegArguments == nil || (try? ExtraArguments(settings.ffmpegArguments))?.needsEncoding != true
         else { return false }
         return video.size.shortSide <= wanted.maxShortSide ?? .max && video.frameRate <= (wanted.maxFrameRate ?? .infinity) + 0.01
+    }
+
+    /// What a subtitle track becomes in the new file; nil when it can't go in. Pictures of text weigh too much for a file under a size.
+    static func subtitleCodec(from codec: String, isText: Bool, in format: OutputFormat, isUnderSize: Bool) -> String? {
+        switch format {
+        case .mp4, .mov: isText ? "mov_text" : nil
+        case .webm: isText ? "webvtt" : nil
+        case .mkv: codec == "mov_text" ? "srt" : isText || !isUnderSize ? "copy" : nil
+        default: nil
+        }
     }
 
     static func ffmpegName(_ codec: VideoCodec) -> String {
@@ -243,7 +259,8 @@ private struct Command {
             copies = CommandPlanner.keepsVideo(info, settings: settings, options: options)
             size = try isSequence ? addPictures(video) : addVideo(video, copies: copies)
             try addSound(copiesVideo: copies)
-            try addSubtitles()
+            addSubtitles()
+            addDetails()
         case .animation:
             guard let video = info.video else { throw ConversionFailure.noVideo }
             size = isSequence ? addMovingPictures(video) : addAnimation(video)
@@ -387,8 +404,8 @@ private struct Command {
         let limits = [wanted.maxShortSide, attempt?.shortSide].compactMap { $0 }
         let crop = isJoined ? nil : options.crop
         let whole = crop?.size(in: video.size) ?? video.size
-        let upright = CommandPlanner.outputSize(of: whole, maxShortSide: limits.min())
-        let size = CommandPlanner.outputSize(of: whole, maxShortSide: limits.min(), rotation: wanted.rotation)
+        let upright = CommandPlanner.filmSize(of: whole, maxShortSide: limits.min(), codec: wanted.codec)
+        let size = CommandPlanner.outputSize(of: upright, maxShortSide: nil, rotation: wanted.rotation)
         // Slower than the original there are fewer pictures a second, faster never more.
         let frameRate = min(video.frameRate * min(1, speed), wanted.maxFrameRate ?? .infinity)
         let takesHDR = wanted.codec == .hevc || wanted.codec == .av1 || wanted.codec == .proRes
@@ -732,17 +749,37 @@ private struct Command {
         }
     }
 
+    // MARK: Details
+
+    /// When, where and with what it was recorded. Left to itself, ffmpeg drops the day.
+    private mutating func addDetails() {
+        guard !isSequence else { return }
+        guard settings.video.keepsDetails != false else { output += ["-map_metadata", "-1"]; return }
+        output += ["-map_metadata", "0"]
+        guard let recording = info.recording else { return }
+        // Phones write the day of the recording beside that of the file, which may be a later one.
+        var details = [("creation_time", recording.date)]
+        // These files have names of their own for the rest. For the camera MP4 has none that macOS reads.
+        if [.mp4, .mov].contains(format) {
+            // Without a language macOS passes over the place in an MP4, and ffmpeg takes the language from the second name.
+            details += [("location", recording.place), ("location-eng", recording.place)]
+        }
+        if format == .mov { details += [("make", recording.make), ("model", recording.model)] }
+        for case (let name, let value?) in details { output += ["-metadata", "\(name)=\(value)"] }
+    }
+
     // MARK: Subtitles
 
     /// The file's own text subtitles stay, in the form the new container has for them; pictures of text only where it holds them.
-    private mutating func addSubtitles() throws {
-        guard attempt == nil || options.subtitles != nil else { return }
+    private mutating func addSubtitles() {
         var position = 0
         for stream in info.subtitles {
             guard let codec = subtitleCodec(from: stream.codec, isText: stream.isText) else { continue }
             output += ["-map", "0:\(stream.index)", "-c:s:\(position)", codec] + retimedSubtitle(position)
             position += 1
         }
+        // The fonts they are written in.
+        if format == .mkv, position > 0, attempt == nil { output += ["-map", "0:t?", "-c:t", "copy"] }
         guard let added = options.subtitles, case .track = added.mode else { return }
         addInput(added.file, start: options.cut?.start, duration: options.cut?.duration)
         let source = ["ass", "ssa"].contains(added.file.pathExtension.lowercased()) ? "ass" : added.file.pathExtension.lowercased() == "vtt" ? "webvtt" : "subrip"
@@ -757,11 +794,6 @@ private struct Command {
     }
 
     private func subtitleCodec(from codec: String, isText: Bool) -> String? {
-        switch format {
-        case .mp4, .mov: isText ? "mov_text" : nil
-        case .webm: isText ? "webvtt" : nil
-        case .mkv: codec == "mov_text" ? "srt" : "copy"
-        default: nil
-        }
+        CommandPlanner.subtitleCodec(from: codec, isText: isText, in: format, isUnderSize: attempt != nil)
     }
 }

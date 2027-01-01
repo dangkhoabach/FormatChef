@@ -56,7 +56,11 @@ else to install, and nothing leaves your Mac.
 - **More for ffmpeg.** Add arguments and filters of your own to any preset, such as
   `-vf hue=s=0 -metadata title="Summer"`. What could read or write another file is refused, so a preset
   from elsewhere can't do that either.
-- **HDR.** Kept where the codec can hold it, turned into ordinary colour where it can't.
+- **HDR.** Kept where the codec can hold it, turned into ordinary colour where it can't. Photos keep
+  their HDR part in JPEG, HEIC and AVIF.
+- **Nothing lost in silence.** The day and place of a recording, a film's own subtitles, the fonts in an
+  MKV and every page of a TIFF go into the new file. Where it can't hold something, the list says so.
+  Leave out the details of a video or photo with one switch; what is made for the web never has them.
 - **A queue you can leave alone.** Pause, go on, cancel, try again, change the order. The Mac stays
   awake while it works, and the menu bar shows how long it still takes. What isn't done yet is in
   the list again the next time.
@@ -116,8 +120,11 @@ Applications.
 - No video is downloaded, no copy protection is removed, and DVDs and Blu-rays are not read.
 - Dolby Vision and HDR10+ data are not carried over; the HDR10 or HLG picture is.
 - A conversion that is stopped, or cut off by quitting, starts over from the beginning.
-- An H.264 or HEVC conversion that is paused while the Mac sleeps can lose a few frames, and nothing is
-  said about it. Stop it before the Mac sleeps and start it again afterwards.
+- The Mac's encoder can lose frames when an H.264 or HEVC conversion is paused while the Mac sleeps.
+  FormatChef counts them and then makes the film once more, which takes as long again.
+- H.264 goes up to 4096 pixels on the longer side, so larger films get smaller in it. HEVC and AV1 keep
+  the size.
+- The name of the camera stays in MOV and MKV. MP4 has no place for it that macOS reads.
 - Joined files, and parts put together, are always encoded again. Joined files get the picture size
   of the first.
 - Films from pictures are in ordinary colour, also when the pictures are HDR, and so are pictures taken

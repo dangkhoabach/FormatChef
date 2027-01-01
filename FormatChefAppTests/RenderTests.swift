@@ -224,6 +224,27 @@ struct RenderTests {
         controller.remove(Set(queue.jobs.map(\.id)))
     }
 
+    /// What doesn't go into the new file.
+    @Test func renderLeftOut() async throws {
+        let languageBefore = UserDefaults.standard.string(forKey: "languagePreference")
+        defer { UserDefaults.standard.set(languageBefore, forKey: "languagePreference") }
+        let folder = try Folder(), image = { (size: String) in "-f lavfi -i gradients=s=\(size):c0=0xf6e7a8:c1=0x414a86:nb_colors=2 -frames:v 1" }
+        try await clip(folder.file("Screen.mov"), "-f lavfi -i gradients=s=5120x1440:r=30:d=4:c0=0xd8e8b8:c1=0x47693b:nb_colors=2 -c:v hevc_videotoolbox -b:v 12M -tag:v hvc1")
+        for name in ["Contract.tiff", "Photo.jpg"] { try await clip(folder.file(name), image("1600x1200")) }
+        let controller = QueueController.shared, queue = controller.queue
+        controller.add([folder.url])
+        try await until { queue.jobs.count == 3 && queue.jobs.allSatisfy { $0.state == .ready } }
+        let job = { (name: String) in queue.jobs.first { $0.source.lastPathComponent.hasPrefix(name) }! }
+        job("Contract").info?.pageCount = 12
+        job("Photo").info?.gainMap = .gray
+        job("Screen").info?.subtitles = [SubtitleStream(codec: "hdmv_pgs_subtitle"), SubtitleStream(codec: "dvd_subtitle")]
+        queue.apply(Preset.builtIn("png")!, to: [job("Photo").id])
+        controller.selection = [job("Screen").id]
+        try await page(.all, "left-out", large)
+        try await page(.all, "left-out-small", small)
+        controller.remove(Set(queue.jobs.map(\.id)))
+    }
+
     /// Films from pictures, and pictures out of films.
     @Test func renderPictures() async throws {
         let languageBefore = UserDefaults.standard.string(forKey: "languagePreference")

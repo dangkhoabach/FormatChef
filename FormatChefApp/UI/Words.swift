@@ -337,6 +337,18 @@ enum Words {
         String(localized: "The original is damaged. What is missing or wrong in it is so in the new file too.", bundle: AppLocale.bundle, locale: locale)
     }
 
+    static func leftOut(_ part: LeftOut) -> String {
+        let bundle = AppLocale.bundle
+        return switch part {
+        case .subtitles(let count, true): String(localized: "\(count) subtitle tracks don't go in. An MKV can hold them.", bundle: bundle, locale: locale)
+        case .subtitles(let count, false): String(localized: "\(count) subtitle tracks don't go in.", bundle: bundle, locale: locale)
+        case .pages(let count): String(localized: "Only the first of \(count) pages goes in. A TIFF can hold all of them.", bundle: bundle, locale: locale)
+        case .gainMap(true): String(localized: "The HDR part of this photo doesn't go in. JPEG, HEIC and AVIF can hold it.", bundle: bundle, locale: locale)
+        case .gainMap(false): String(localized: "The HDR part of this photo doesn't go in.", bundle: bundle, locale: locale)
+        case .size(let size): String(localized: "The picture gets smaller, \(Self.size(size)): the Mac makes no larger one in H.264. HEVC keeps the size.", bundle: bundle, locale: locale)
+        }
+    }
+
     /// Why a file can't become what is chosen for it.
     static func misfit(_ job: ConversionJob) -> String {
         let bundle = AppLocale.bundle, name = job.settings.format.name

@@ -88,6 +88,9 @@ struct JobCard: View {
                     if let seconds = result.breaksOffAt { message(Words.breaksOff(at: seconds), in: Theme.warning) }
                     if result.originalIsDamaged { message(Words.damagedPicture, in: Theme.warning) }
                 }
+                if let info = job.info {
+                    ForEach(CommandPlanner.leftOut(info, settings: job.settings, options: job.options), id: \.self) { message(Words.leftOut($0), in: Theme.secondaryText) }
+                }
             }
         }
     }

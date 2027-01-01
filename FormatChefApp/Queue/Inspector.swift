@@ -334,7 +334,12 @@ private struct SettingsRows: View {
             speedRow
         }
         cutRow
-        if !job.isSequence { filmSoundRows }
+        if !job.isSequence {
+            row("Keep video details") {
+                Toggle("Keep video details", isOn: Binding(get: { settings.video.keepsDetails != false }, set: { new in change { $0.video.keepsDetails = new ? nil : false } })).toggleStyle(.switch).controlSize(.mini).help("Date, place, camera and title")
+            }
+            filmSoundRows
+        }
         argumentsRow
     }
 
