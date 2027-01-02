@@ -243,7 +243,7 @@ struct EndToEndTests {
         let lines = [
             "Stream mapping:", "  Stream #0:0 -> #0:0 (h264 (native) -> hevc (hevc_videotoolbox))", "[hevc_videotoolbox @ 0x1] Error encoding frame: -12903",
             "[vost#0:0/hevc_videotoolbox @ 0x2] Task finished with error: Generic error in an external library", "[vost#0:0/hevc_videotoolbox @ 0x2] Terminating thread with error: Generic error in an external library",
-            "[out#0/mp4 @ 0x3] video:625KiB audio:35KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 0.450256%", "frame=   90 fps= 30 q=-0.0 Lsize=     663KiB", "[aac @ 0x4] Qavg: 116.8", "Conversion failed!",
+            "[mp4 @ 0x5] Starting second pass: moving the moov atom to the beginning of the file", "[out#0/mp4 @ 0x3] video:625KiB audio:35KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 0.450256%", "frame=   90 fps= 30 q=-0.0 Lsize=     663KiB", "[aac @ 0x4] Qavg: 116.8", "Conversion failed!",
         ]
         #expect(ConversionFailure.from(errorLines: lines, status: 187) == .encoder(message: "[hevc_videotoolbox @ 0x1] Error encoding frame: -12903"))
         // A crash.

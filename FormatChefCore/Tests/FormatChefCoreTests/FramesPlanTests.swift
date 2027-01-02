@@ -174,7 +174,9 @@ struct FolderPlacementTests {
         try Data("mine".utf8).write(to: other.appendingPathComponent("mine.jpg"))
         try JSONEncoder().encode([ours.path, other.path]).write(to: list)
         TemporaryFiles(list: list).removeLeftovers()
-        for _ in 0..<100 where try JSONDecoder().decode([String].self, from: Data(contentsOf: list)) != [] { try await Task.sleep(for: .milliseconds(20)) }
+        // The folder goes in the background, which a busy Mac gets to late.
+        let end = Date().addingTimeInterval(60)
+        while try JSONDecoder().decode([String].self, from: Data(contentsOf: list)) != [], Date() < end { try await Task.sleep(for: .milliseconds(20)) }
         #expect(folder.names == [notListed.lastPathComponent, "Holiday"].sorted())
         #expect(try FileManager.default.contentsOfDirectory(atPath: other.path) == ["mine.jpg"])
         #expect(try JSONDecoder().decode([String].self, from: Data(contentsOf: list)).isEmpty)

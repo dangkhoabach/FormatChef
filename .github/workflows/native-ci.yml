@@ -66,7 +66,10 @@ jobs:
 
       - name: Test FormatChefCore (headless package)
         working-directory: FormatChefCore
-        timeout-minutes: 25
+        timeout-minutes: 40
+        # Three at a time, as the Mac has three cores: with every suite at once, the tests that watch the clock fail for being kept waiting.
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: "3"
         run: swift test
 
       # Local.xcconfig is gitignored (per-machine signing identity); the

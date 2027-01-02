@@ -46,7 +46,7 @@ public enum ConversionFailure: Error, Hashable, Sendable {
         if text.contains("No space left on device") { return .diskFull }
         if text.contains("Invalid data found when processing input"), !text.contains("Stream mapping") { return .unreadable }
         // What comes after the reason: that it failed, which parts of ffmpeg stopped for it, how far it got, and what was written until then.
-        let afterwards = ["Conversion failed!", "Task finished with error", "Terminating thread with", "muxing overhead", "Qavg:"]
+        let afterwards = ["Conversion failed!", "Task finished with error", "Terminating thread with", "Starting second pass", "muxing overhead", "Qavg:"]
         let reason = errorLines.last { line in
             !line.allSatisfy(\.isWhitespace) && !line.hasPrefix("size=") && !line.hasPrefix("frame=") && !afterwards.contains(where: line.contains)
         } ?? ""
