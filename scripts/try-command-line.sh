@@ -29,6 +29,7 @@ draw -f lavfi -i sine=440:d=3 -ac 2 song.wav
 draw -f lavfi -i testsrc2=s=1600x1200 -frames:v 1 photo.png
 draw -f lavfi -i testsrc2=s=320x240:r=10:d=2 moving.gif
 draw -f lavfi -i testsrc2=s=400x300 -vf "format=rgba,colorchannelmixer=aa=0.5" -frames:v 1 glass.png
+draw -f lavfi -i testsrc2=s=400x300 -vf "format=rgb24,crop=301:1:0:0" -frames:v 1 line.png
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 400"><rect width="100" height="400" fill="#c00"/></svg>' > drawing.svg
 printf '1\n00:00:01,000 --> 00:00:02,000\nXin ch\303\240o\n' > words.srt
 
@@ -77,6 +78,7 @@ try 1600x1200 photo.png --to jpg
 try 1600x1200 photo.png --to heic
 try 1600x1200 photo.png --to avif
 try see-through glass.png --to avif
+try 301x1 line.png --to avif
 try 1600x1200 photo.png --to webp
 try 1600x1200 photo.png --to jxl
 try 800x600 photo.png --to tiff --size 800

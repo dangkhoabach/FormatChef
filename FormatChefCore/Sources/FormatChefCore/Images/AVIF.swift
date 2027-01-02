@@ -15,10 +15,23 @@ enum AVIF {
         var size: PixelSize
         /// Stored lying on its side, with a word in the file to show it upright.
         var isTurned = false
+        /// The part to show of what the encoder was given, when that has rows added to it.
+        var shown: PixelSize?
+        /// What the encoder takes while it works, in bytes.
+        var memory = 0
     }
 
     /// The largest picture the encoder takes.
     private static let limit = PixelSize(16384, 8704)
+
+    /// The fewest rows it takes: with fewer it fails, or ends without a word.
+    private static let rows = 4
+
+    /// How often a picture of so many rows goes in, one below the other, to have that many.
+    private static func copies(_ height: Int) -> Int { (rows + height - 1) / height }
+
+    /// What the encoders of all pictures may use at a time: large ones wait for each other, small ones work side by side.
+    static let memory = MemoryBudget(Int(ProcessInfo.processInfo.physicalMemory / 4))
 
     /// The encoder tells about itself in many lines otherwise.
     static let environment = ["SVT_LOG": "1"]
@@ -48,13 +61,19 @@ enum AVIF {
         // One that is too tall, such as a whole web page, fits when it lies on its side.
         let isTurned = image.height > limit.height && image.height <= limit.width && image.width <= limit.height
         let start = ["-nostdin", "-v", "error", "-y", "-i", file.path, "-frames:v", "1"], turn = isTurned ? "transpose=clock," : ""
+        // A line or a strip goes in with itself once more below it, and the file says which part is the picture, the way macOS does for its own.
+        let given = isTurned ? PixelSize(image.height, image.width) : PixelSize(image.width, image.height)
+        let shown = given.height < rows ? given : nil, labels = (0..<copies(given.height)).map { "[row\($0)]" }.joined()
+        let pad = shown == nil ? "" : "split=\(copies(given.height))\(labels);\(labels)vstack=\(copies(given.height)),"
         // Four at a time are enough for one picture; several are converted side by side.
         let end = ["-c:v", "libsvtav1", "-preset", "6", "-svtav1-params", "avif=1:lp=4", "-f", "avif"]
         let tags = named.map { ":color_primaries=\($0.primaries):color_trc=\($0.transfer)" } ?? ""
-        let colour = start + ["-vf", "\(turn)scale=out_color_matrix=\(matrix):out_range=full,format=\(format),setparams=range=pc:colorspace=\(matrix == "bt2020" ? "bt2020nc" : matrix)\(tags)", "-crf", String(rate)] + end
+        let colour = start + ["-vf", "\(turn)\(pad)scale=out_color_matrix=\(matrix):out_range=full,format=\(format),setparams=range=pc:colorspace=\(matrix == "bt2020" ? "bt2020nc" : matrix)\(tags)", "-crf", String(rate)] + end
         // Soft edges show every fault.
-        let alpha = start + ["-vf", "\(turn)alphaextract,scale=in_range=full:out_range=full,format=\(format),setparams=range=pc", "-crf", String(min(rate, 12))] + end
-        return Parts(colour: colour, alpha: ImageConverter.hasAlpha(image) ? alpha : nil, profile: profile, details: ImageConverter.rawDetails(picture.metadata), size: picture.size, isTurned: isTurned)
+        let alpha = start + ["-vf", "\(turn)\(pad)alphaextract,scale=in_range=full:out_range=full,format=\(format),setparams=range=pc", "-crf", String(min(rate, 12))] + end
+        return Parts(colour: colour, alpha: ImageConverter.hasAlpha(image) ? alpha : nil, profile: profile, details: ImageConverter.rawDetails(picture.metadata), size: picture.size, isTurned: isTurned, shown: shown,
+                     // Measured: 28 bytes for each pixel, 47 for a deep one.
+                     memory: image.width * image.height * (format == "yuv420p" ? 30 : 50))
     }
 
     // MARK: - The file
@@ -76,9 +95,14 @@ enum AVIF {
             beside += [UInt8(0x80 | properties.count - 1), UInt8(properties.count)]
             references += box("auxl", bytes(2, 2) + bytes(1, 2) + bytes(1, 2))
         }
-        if parts.isTurned {
-            // A quarter turn against the clock, which a reader has to follow.
-            properties.append(box("irot", [1]))
+        // Both of which a reader has to follow, in this order.
+        var changes: [[UInt8]] = []
+        // What lies at the top, by its size and how far its middle is from the middle of the whole.
+        if let shown = parts.shown { changes.append(box("clap", [shown.width, 1, shown.height, 1, 0, 1, shown.height * (1 - copies(shown.height)), 2].flatMap { bytes($0, 4) })) }
+        // A quarter turn against the clock.
+        if parts.isTurned { changes.append(box("irot", [1])) }
+        for change in changes {
+            properties.append(change)
             own.append(UInt8(0x80 | properties.count))
             beside.append(UInt8(0x80 | properties.count))
         }

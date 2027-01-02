@@ -108,6 +108,49 @@ extension JPEGXLTests {
         #expect(folder.names.sorted() == ["huge.png", "page.avif", "page.png"])
     }
 
+    /// Every row a grey of its own and see-through to its own degree: the wrong part of what the encoder was given would show.
+    func strip(_ width: Int, _ height: Int) throws -> CGImage {
+        let data = Data((0..<width * height).flatMap { pixel -> [UInt8] in
+            let row = pixel / width % 3, grey = UInt8(row * 100 + pixel % width % 50)
+            return [grey, grey, grey, UInt8(255 - row * 60)]
+        })
+        return try #require(CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: CGDataProvider(data: data as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+    }
+
+    /// The encoder fails on fewer than four rows: a line, a strip or a single dot goes in with itself once more below it, which the file leaves out again.
+    @Test(arguments: [(1, 1), (3, 1), (1, 3), (16, 2), (300, 1), (33, 3), (2, 9000)])
+    func aLineOrAStripStaysWhatItIs(width: Int, height: Int) async throws {
+        let original = try strip(width, height)
+        let new = try await convertAsAnOlderMac(try write(original, "a.png", .png))
+        let image = try ImageConverter.read(new.file, settings: ImageSettings(), crop: nil).image
+        #expect(new.size == PixelSize(width, height) && PixelSize(image.width, image.height) == PixelSize(width, height) && ImageConverter.hasAlpha(image), "\(width) \(height)")
+        #expect(try await tools.inspect(new.file).imageSize == PixelSize(width, height), "\(width) \(height)")
+        #expect(try distance(image, original) < 700, "\(width) \(height)")
+    }
+
+    /// The encoder takes many times the size of a picture: one waits while there is no room, and gives back what it took.
+    @Test func aPictureWaitsForRoomInMemory() async throws {
+        let file = try write(picture(), "a.png", .png), info = try await tools.inspect(file), budget = MemoryBudget(1000)
+        let waiting = { () -> Converter in
+            let converter = Converter(ConversionRequest(source: file, info: info, settings: ConversionSettings(format: .avif, image: ImageSettings())), tools: tools, temporaryFiles: folder.temporaryFiles)
+            (converter.makesAVIF, converter.memory) = (true, budget)
+            return converter
+        }
+        #expect(budget.take(1000))
+        let first = waiting(), second = waiting()
+        let one = Task { try await first.run() }, two = Task { try await second.run() }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(first.currentLog.commands.isEmpty && second.currentLog.commands.isEmpty)
+        // One that is given up while it waits leaves nothing.
+        two.cancel()
+        let given = await two.result
+        #expect(throws: ConversionFailure.cancelled) { try given.get() }
+        budget.give(1000)
+        #expect(try await one.value.file.lastPathComponent == "a.avif" && folder.names.sorted() == ["a.avif", "a.png"])
+        #expect(budget.take(1000))
+    }
+
     /// ffmpeg reads what was put together here as a picture with a see-through part, the way browsers do.
     @Test func otherProgramsReadIt() async throws {
         let new = try await convertAsAnOlderMac(try write(picture(alpha: true), "a.png", .png, details))

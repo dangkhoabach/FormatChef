@@ -200,6 +200,22 @@ final class MemoryBudget: @unchecked Sendable {
         return try work()
     }
 
+    /// For work that waits elsewhere than on a thread: whether there was room, which has to be given back.
+    func take(_ bytes: Int) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        guard used == 0 || used + min(bytes, limit) <= limit else { return false }
+        used += min(bytes, limit)
+        return true
+    }
+
+    func give(_ bytes: Int) {
+        condition.lock()
+        used -= min(bytes, limit)
+        condition.broadcast()
+        condition.unlock()
+    }
+
     /// For work that nothing else may go on beside.
     func withAll<Result>(_ work: () throws -> Result) throws -> Result { try with(limit, work) }
 

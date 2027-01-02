@@ -126,6 +126,8 @@ public final class Converter: @unchecked Sendable {
     var breathInterval = 20.0
     /// Whether the encoder in the app makes AVIF pictures. The tests say so on a Mac that writes them itself.
     var makesAVIF = !ImageConverter.macWritesAVIF
+    /// What the encoder of AVIF pictures may use. The tests have one of their own.
+    var memory = AVIF.memory
 
     public init(
         _ request: ConversionRequest, tools: MediaTools, temporaryFiles: TemporaryFiles, chip: EncoderChip = .current,
@@ -708,6 +710,12 @@ public final class Converter: @unchecked Sendable {
         let parts = try await Task.detached(priority: .userInitiated) {
             try autoreleasepool { try AVIF.parts(of: ImageConverter.read(source, settings: settings, crop: crop), settings: settings, in: folder) }
         }.value
+        // The encoder takes many times the size of the picture: large ones wait here until there is room.
+        while !memory.take(parts.memory) {
+            try Task.checkCancellationAsFailure()
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        defer { memory.give(parts.memory) }
         let colour = folder.appendingPathComponent("colour.avif"), alpha = folder.appendingPathComponent("alpha.avif")
         try await run(parts.colour + [colour.path], environment: AVIF.environment)
         if let arguments = parts.alpha { try await run(arguments + [alpha.path], environment: AVIF.environment) }
