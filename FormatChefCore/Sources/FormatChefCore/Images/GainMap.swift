@@ -6,7 +6,7 @@ import ImageIO
 /// How much brighter than white each part of a photo gets on a screen that can: phones keep it as a small grey picture beside the photo's own pixels.
 enum GainMap {
     /// What ImageIO writes one into.
-    static let formats: Set<OutputFormat> = [.jpeg, .heic, .avif]
+    static let formats: Set<OutputFormat> = ImageConverter.macWritesAVIF ? [.jpeg, .heic, .avif] : [.jpeg, .heic]
 
     /// Apple's own kind, and the one of the standard.
     private static var types: [CFString] {

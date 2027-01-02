@@ -28,11 +28,13 @@ draw -f lavfi -i testsrc2=s=640x360:r=25:d=3 -f lavfi -i sine=440:d=3 -c:v mpeg4
 draw -f lavfi -i sine=440:d=3 -ac 2 song.wav
 draw -f lavfi -i testsrc2=s=1600x1200 -frames:v 1 photo.png
 draw -f lavfi -i testsrc2=s=320x240:r=10:d=2 moving.gif
+draw -f lavfi -i testsrc2=s=400x300 -vf "format=rgba,colorchannelmixer=aa=0.5" -frames:v 1 glass.png
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 400"><rect width="100" height="400" fill="#c00"/></svg>' > drawing.svg
 printf '1\n00:00:01,000 --> 00:00:02,000\nXin ch\303\240o\n' > words.srt
 
 FAILED=0
-# try <what it must be> <file> <arguments of formatchef…>: codecs as ffprobe names them, pictures as width x height.
+# try <what it must be> <file> <arguments of formatchef…>: codecs as ffprobe names them, pictures as width x height,
+# or see-through for one that has to stay so.
 try() {
   local wanted=$1 file=$2 out found
   shift 2
@@ -44,6 +46,7 @@ try() {
   fi
   case $wanted in
     text) found=$(head -c 6 "$out" | tr -d '\n') ; wanted=WEBVTT ;;
+    see-through) found=$(sips -g hasAlpha "$out" 2>/dev/null | awk '/hasAlpha/ { print $2 }') ; wanted=yes ;;
     *x*) found=$(sips -g pixelWidth -g pixelHeight "$out" 2>/dev/null | awk '/pixel/ { printf "%s%s", sep, $2; sep = "x" }') ;;
     *) found=$("$FFPROBE" -v error -show_entries stream=codec_name -of csv=p=0 "$out" | paste -sd+ -) ;;
   esac
@@ -73,6 +76,7 @@ try vorbis song.wav --to ogg
 try 1600x1200 photo.png --to jpg
 try 1600x1200 photo.png --to heic
 try 1600x1200 photo.png --to avif
+try see-through glass.png --to avif
 try 1600x1200 photo.png --to webp
 try 1600x1200 photo.png --to jxl
 try 800x600 photo.png --to tiff --size 800

@@ -7,6 +7,9 @@ import UniformTypeIdentifiers
 
 /// Pictures, read and written by ImageIO, which only reads WebP and JPEG XL: libwebp writes the first here, `JPEGXL` has the second.
 public enum ImageConverter {
+    /// macOS reads AVIF since 13 and writes it since 26: before that, `AVIF` makes the file.
+    public static let macWritesAVIF = (CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []).contains("public.avif")
+
     /// Nil when the file is no picture, or a moving one, which ffmpeg reads.
     public static func inspect(_ file: URL) -> MediaInfo? {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let identifier = CGImageSourceGetType(source) as String?,
@@ -175,6 +178,33 @@ public enum ImageConverter {
 
     static func hasAlpha(_ image: CGImage) -> Bool {
         ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+    }
+
+    /// The pixels as a file that `cjxl` and ffmpeg read: in these colours, in the picture's own depth, and see-through where it is.
+    static func writePixels(of image: CGImage, in space: CGColorSpace, to folder: URL) throws -> URL {
+        let isDeep = image.bitsPerComponent > 8, hasAlpha = hasAlpha(image)
+        let isGray = space.model == .monochrome, channels = (isGray ? 1 : 3) + (hasAlpha ? 1 : 0), depth = isDeep ? 16 : 8
+        // Straight alpha, with the bytes of a sample from high to low.
+        let layout = CGBitmapInfo(rawValue: (hasAlpha ? CGImageAlphaInfo.last : .none).rawValue | (isDeep ? CGBitmapInfo.byteOrder16Big.rawValue : 0))
+        guard let format = vImage_CGImageFormat(bitsPerComponent: depth, bitsPerPixel: depth * channels, colorSpace: space, bitmapInfo: layout, renderingIntent: .relativeColorimetric),
+              let buffer = try? vImage_Buffer(cgImage: image, format: format) else { throw ConversionFailure.unreadable }
+        defer { buffer.free() }
+
+        let file = folder.appendingPathComponent("picture.pam")
+        let kind = (isGray ? "GRAYSCALE" : "RGB") + (hasAlpha ? "_ALPHA" : "")
+        FileManager.default.createFile(atPath: file.path, contents: Data("P7\nWIDTH \(image.width)\nHEIGHT \(image.height)\nDEPTH \(channels)\nMAXVAL \(isDeep ? 65535 : 255)\nTUPLTYPE \(kind)\nENDHDR\n".utf8))
+        do {
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            let row = image.width * channels * depth / 8
+            for line in 0..<image.height {
+                try handle.write(contentsOf: Data(bytesNoCopy: buffer.data + line * buffer.rowBytes, count: row, deallocator: .none))
+            }
+        } catch {
+            throw ConversionFailure.diskFull
+        }
+        return file
     }
 
     /// The same pixels, without the word that some of them could be see-through.

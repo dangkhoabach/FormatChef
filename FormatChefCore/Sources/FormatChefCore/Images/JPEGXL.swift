@@ -1,4 +1,3 @@
-import Accelerate
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -54,33 +53,13 @@ enum JPEGXL {
     /// Writes the picture's pixels to the folder with its colours and details beside them, and gives the arguments that read them.
     /// They go as they are, in the picture's own colours and depth.
     static func pixels(of picture: ImageConverter.Picture, settings: ImageSettings, in folder: URL) throws -> [String] {
-        let image = picture.image, isDeep = image.bitsPerComponent > 8, hasAlpha = ImageConverter.hasAlpha(image)
+        let image = picture.image, hasAlpha = ImageConverter.hasAlpha(image)
         let own = image.colorSpace.flatMap { space -> CGColorSpace? in
             guard !CGColorSpaceUsesExtendedRange(space) else { return nil }
             return space.model == .rgb || space.model == .monochrome && !hasAlpha ? space : nil
         }
         let space = own ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        let isGray = space.model == .monochrome, channels = (isGray ? 1 : 3) + (hasAlpha ? 1 : 0), depth = isDeep ? 16 : 8
-        // Straight alpha, with the bytes of a sample from high to low.
-        let layout = CGBitmapInfo(rawValue: (hasAlpha ? CGImageAlphaInfo.last : .none).rawValue | (isDeep ? CGBitmapInfo.byteOrder16Big.rawValue : 0))
-        guard let format = vImage_CGImageFormat(bitsPerComponent: depth, bitsPerPixel: depth * channels, colorSpace: space, bitmapInfo: layout, renderingIntent: .relativeColorimetric),
-              let buffer = try? vImage_Buffer(cgImage: image, format: format) else { throw ConversionFailure.unreadable }
-        defer { buffer.free() }
-
-        let file = folder.appendingPathComponent("picture.pam")
-        let kind = (isGray ? "GRAYSCALE" : "RGB") + (hasAlpha ? "_ALPHA" : "")
-        FileManager.default.createFile(atPath: file.path, contents: Data("P7\nWIDTH \(image.width)\nHEIGHT \(image.height)\nDEPTH \(channels)\nMAXVAL \(isDeep ? 65535 : 255)\nTUPLTYPE \(kind)\nENDHDR\n".utf8))
-        do {
-            let handle = try FileHandle(forWritingTo: file)
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            let row = image.width * channels * depth / 8
-            for line in 0..<image.height {
-                try handle.write(contentsOf: Data(bytesNoCopy: buffer.data + line * buffer.rowBytes, count: row, deallocator: .none))
-            }
-        } catch {
-            throw ConversionFailure.diskFull
-        }
+        let file = try ImageConverter.writePixels(of: image, in: space, to: folder)
 
         var arguments = [file.path, threads, "--quiet"]
         if settings.lossless == true { arguments += ["--distance=0"] } else { arguments += ["--quality=\(min(settings.quality, 99))"] }

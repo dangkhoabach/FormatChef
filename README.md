@@ -99,10 +99,11 @@ It runs in English and Vietnamese, light and dark.
 
 macOS 14 Sonoma or later, Apple silicon or Intel.
 
-- Developed and tested on an Apple silicon Mac with macOS 27.3. Older versions of macOS have not
-  been tried.
-- **The Intel build has not been tried on a real Intel Mac**, only under Rosetta. H.264 and HEVC are
-  set by bit rate there, because Apple's encoder takes a quality only on Apple silicon.
+- Developed and tested on an Apple silicon Mac with macOS 27.3. CI starts every build on macOS 15
+  and 26, on Apple silicon and on Intel, and converts a few files of each kind there. macOS 14 has
+  not been tried.
+- On Intel, H.264 and HEVC are set by bit rate, because Apple's encoder takes a quality only on
+  Apple silicon.
 
 No permission is needed to convert. Notifications are asked for if you turn them on, and macOS may ask
 before FormatChef looks into a watched folder such as Downloads.
@@ -146,6 +147,9 @@ Applications.
   files. WebP pictures are slow to write.
 - Drawings (SVG) become pictures, not the other way round. What one loads from the internet is left out.
 - JPEG XL opens on macOS 14 and later, and not in every browser and app elsewhere.
+- macOS writes AVIF pictures from version 26 on. Before that the AV1 encoder in the app makes them:
+  what is see-through, the colours and the details stay, the HDR part of a photo does not, and a
+  picture can be 16384 by 8704 pixels at most, whichever way round.
 - Folders are watched while FormatChef runs, not the folders inside them. Pictures that come into one
   are converted one by one, not made into a film.
 

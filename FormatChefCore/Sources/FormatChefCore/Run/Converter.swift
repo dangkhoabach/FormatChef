@@ -124,6 +124,8 @@ public final class Converter: @unchecked Sendable {
     private var loudness: [SoundSource: Loudness] = [:]
     /// For the tests; see `ToolProcess.pause()`.
     var breathInterval = 20.0
+    /// Whether the encoder in the app makes AVIF pictures. The tests say so on a Mac that writes them itself.
+    var makesAVIF = !ImageConverter.macWritesAVIF
 
     public init(
         _ request: ConversionRequest, tools: MediaTools, temporaryFiles: TemporaryFiles, chip: EncoderChip = .current,
@@ -633,6 +635,7 @@ public final class Converter: @unchecked Sendable {
     private func write(_ source: URL, _ settings: ImageSettings, to output: URL, in folder: URL) async throws -> PixelSize {
         let format = request.settings.format, crop = request.options.crop
         if format == .jxl { return try await writeJPEGXL(source, settings, to: output, in: folder) }
+        if format == .avif, makesAVIF { return try await writeAVIF(source, settings, to: output, in: folder) }
         return try await Task.detached(priority: .userInitiated) {
             try ImageConverter.convert(source, to: output, format: format, settings: settings, crop: crop)
         }.value
@@ -654,6 +657,11 @@ public final class Converter: @unchecked Sendable {
             if format == .jxl {
                 let file = folder.appendingPathComponent("try.jxl")
                 _ = try await writeJPEGXL(source, smaller, to: file, in: folder)
+                return try Data(contentsOf: file)
+            }
+            if format == .avif, makesAVIF {
+                let file = folder.appendingPathComponent("try.avif")
+                _ = try await writeAVIF(source, smaller, to: file, in: folder)
                 return try Data(contentsOf: file)
             }
             if writer?.side != side { writer = (side, try PictureWriter(source, format: format, settings: smaller, crop: crop)) }
@@ -692,6 +700,19 @@ public final class Converter: @unchecked Sendable {
         }.value
         try await run(arguments + [output.path], with: tools.cjxl)
         return size
+    }
+
+    private func writeAVIF(_ source: URL, _ settings: ImageSettings, to output: URL, in folder: URL) async throws -> PixelSize {
+        guard tools.arePresent else { throw ConversionFailure.toolMissing }
+        let crop = request.options.crop
+        let parts = try await Task.detached(priority: .userInitiated) {
+            try autoreleasepool { try AVIF.parts(of: ImageConverter.read(source, settings: settings, crop: crop), settings: settings, in: folder) }
+        }.value
+        let colour = folder.appendingPathComponent("colour.avif"), alpha = folder.appendingPathComponent("alpha.avif")
+        try await run(parts.colour + [colour.path], environment: AVIF.environment)
+        if let arguments = parts.alpha { try await run(arguments + [alpha.path], environment: AVIF.environment) }
+        try ImageConverter.write(try AVIF.file(colour: Data(contentsOf: colour), alpha: parts.alpha == nil ? nil : Data(contentsOf: alpha), parts: parts), to: output)
+        return parts.size
     }
 
     private static func copyDates(from original: URL, to file: URL) {
