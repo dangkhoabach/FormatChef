@@ -36,8 +36,9 @@ FAILED=0
 try() {
   local wanted=$1 file=$2 out found
   shift 2
-  if ! out=$("$FORMATCHEF" "$file" --output new "$@" 2>&1) || [ ! -s "$out" ]; then
-    echo "FAILED  $file $*: $out"
+  # Only what it names as written: the Mac's own encoders say things of their own on a Mac without the chip for them.
+  if ! out=$("$FORMATCHEF" "$file" --output new "$@" 2> said) || [ ! -s "$out" ]; then
+    echo "FAILED  $file $*: $out $(cat said)"
     FAILED=$((FAILED + 1))
     return
   fi
