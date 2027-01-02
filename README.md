@@ -1,6 +1,6 @@
 # FormatChef
 
-![Five files being converted: the bar of each new file fills below that of its original, and 376.9 MB become 134.2 MB (sped up)](docs/screenshots/convert-queue.webp)
+![Five files being converted: the bar of each new file fills below that of its original, and 392.9 MB become 108.5 MB (sped up)](docs/screenshots/convert-queue.webp)
 
 Turns video, sound and pictures into files that work where you need them. A native macOS app
 (Swift, SwiftUI) with a queue, presets named after what they are for, and ffmpeg inside: nothing
@@ -92,6 +92,8 @@ It runs in English and Vietnamese, light and dark.
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sequence-dark.webp"><img src="docs/screenshots/sequence-light.webp" alt="A folder of 360 pictures about to become one video of 12 seconds: the first and last picture, their order, and how many are shown a second"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cut-dark.webp"><img src="docs/screenshots/cut-light.webp" alt="The cut sheet: a strip of the film with three parts to keep, the start and end of the chosen one, the picture it starts at, and a file for each part"></picture>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/quick-dark.webp"><img src="docs/screenshots/quick-light.webp" width="372" alt="The quick panel for a film from Finder: one large button for the usual choice, and below it what else the film can become: smaller, under a size, sound only, a moving picture, single frames or its subtitles"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menubar-dark.webp"><img src="docs/screenshots/menubar-light.webp" width="360" alt="The menu bar panel: the time left, the size before and after, and what runs and waits"></picture>
 
